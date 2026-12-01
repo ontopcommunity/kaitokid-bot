@@ -73,6 +73,8 @@ __HELP__ = """
 /unbanuser [chat id] - Bỏ cấm người dùng và cho phép họ sử dụng bot lại  
 /gban [chat id] - Cấm người dùng trên toàn bộ nhóm  
 /ungban [chat id] - Bỏ cấm người dùng trên toàn bộ nhóm  
+/listgroup - Liệt kê tất cả nhóm có bot (tên, id, link, số member)  
+/group [id nhóm hoặc @username] - Xem thông tin + quyền bot của 1 nhóm/kênh  
 /restart - Cập nhật và khởi động lại bot  
 
 **Dành cho người dùng công khai**
@@ -411,6 +413,179 @@ async def unban_globally(_, ctx: Message):
     else:
         await remove_gban_user(user_id)
         await ctx.reply_text(f"Đã bỏ lệnh cấm {user_mention}.'")
+
+
+# ---------- /listgroup + /group (xem nhóm có bot, chỉ chủ bot) ----------
+def _fmt_num(n) -> str:
+    """Định dạng số kiểu VN: 1234 -> 1.234."""
+    try:
+        return f"{int(n):,}".replace(",", ".")
+    except (TypeError, ValueError):
+        return "?"
+
+
+def _chat_link(chat) -> str:
+    """Link của nhóm/kênh: ưu tiên @username, rồi invite_link."""
+    username = getattr(chat, "username", None)
+    if username:
+        return f"https://t.me/{username}"
+    link = getattr(chat, "invite_link", None)
+    return link if link else "Không có link"
+
+
+_CHAT_TYPE_LABEL = {
+    enums.ChatType.GROUP: "Nhóm",
+    enums.ChatType.SUPERGROUP: "Siêu nhóm",
+    enums.ChatType.CHANNEL: "Kênh",
+}
+
+
+async def _members_count(chat) -> str:
+    """Số thành viên (dùng sẵn members_count nếu có, không thì gọi API)."""
+    count = getattr(chat, "members_count", None)
+    if count is None:
+        try:
+            count = await app.get_chat_members_count(chat.id)
+        except Exception:
+            return "?"
+    return _fmt_num(count)
+
+
+@app.on_message(filters.command(["listgroup"], COMMAND_HANDLER) & filters.user(SUDO))
+@new_task
+async def list_groups(_, message: Message):
+    msg = await message.reply("Đang lấy danh sách nhóm...")
+    try:
+        groups = []
+        async for dialog in app.get_dialogs():
+            chat = dialog.chat
+            if chat.type in (
+                enums.ChatType.GROUP,
+                enums.ChatType.SUPERGROUP,
+                enums.ChatType.CHANNEL,
+            ):
+                groups.append(chat)
+    except Exception as e:
+        return await msg.edit_text(
+            f"Không lấy được danh sách nhóm: {html.escape(str(e))}"
+        )
+    if not groups:
+        return await msg.edit_text("Bot chưa ở trong nhóm/kênh nào.")
+    lines = []
+    for i, chat in enumerate(groups, 1):
+        title = html.escape(chat.title or "Không tên")
+        type_label = _CHAT_TYPE_LABEL.get(chat.type, "Nhóm")
+        count_s = await _members_count(chat)
+        link = html.escape(_chat_link(chat))
+        lines.append(
+            f"{i}. <b>{title}</b> ({type_label})\n"
+            f"   🆔 <code>{chat.id}</code>\n"
+            f"   🔗 {link}\n"
+            f"   👥 {count_s} thành viên"
+        )
+    text = (
+        f"<blockquote expandable>📋 <b>DANH SÁCH NHÓM CÓ BOT</b> ({len(groups)})\n\n"
+        + "\n\n".join(lines)
+        + "</blockquote>"
+    )
+    try:
+        await msg.edit_text(text)
+    except MessageTooLong:
+        plain = (
+            text.replace("<blockquote expandable>", "")
+            .replace("</blockquote>", "")
+            .replace("<b>", "").replace("</b>", "")
+            .replace("<code>", "").replace("</code>", "")
+        )
+        with open("listgroup.txt", "w+", encoding="utf-8") as outfile:
+            outfile.write(plain)
+        await message.reply_document("listgroup.txt", caption="Danh sách nhóm có bot")
+        await msg.delete()
+
+
+# Nhãn quyền bot trong nhóm/kênh
+_PRIV_LABELS_GROUP = [
+    ("can_manage_chat", "Quản lý nhóm"),
+    ("can_delete_messages", "Xóa tin nhắn"),
+    ("can_manage_video_chats", "Quản lý video chat"),
+    ("can_restrict_members", "Chặn/hạn chế thành viên"),
+    ("can_promote_members", "Thêm quản trị viên"),
+    ("can_change_info", "Đổi thông tin nhóm"),
+    ("can_invite_users", "Mời thành viên"),
+    ("can_pin_messages", "Ghim tin nhắn"),
+    ("can_manage_topics", "Quản lý chủ đề"),
+    ("is_anonymous", "Ẩn danh"),
+]
+_PRIV_LABELS_CHANNEL = [
+    ("can_manage_chat", "Quản lý kênh"),
+    ("can_delete_messages", "Xóa tin nhắn"),
+    ("can_post_messages", "Đăng tin"),
+    ("can_edit_messages", "Sửa tin"),
+    ("can_change_info", "Đổi thông tin kênh"),
+    ("can_invite_users", "Mời thành viên"),
+]
+
+
+@app.on_message(filters.command(["group"], COMMAND_HANDLER) & filters.user(SUDO))
+@new_task
+async def group_info(_, message: Message):
+    if len(message.command) < 2:
+        return await message.reply(
+            "Dùng: <code>/group {id nhóm hoặc @username}</code>"
+        )
+    target = message.command[1]
+    try:
+        target_id = int(target)
+    except ValueError:
+        target_id = target
+    try:
+        chat = await app.get_chat(target_id)
+    except Exception:
+        return await message.reply(
+            "Không tìm thấy nhóm/kênh này. Kiểm tra lại id hoặc @username."
+        )
+    title = html.escape(chat.title or "Không tên")
+    type_label = _CHAT_TYPE_LABEL.get(chat.type, "Nhóm")
+    count_s = await _members_count(chat)
+    link = html.escape(_chat_link(chat))
+    info = (
+        "<blockquote expandable>ℹ️ <b>THÔNG TIN NHÓM</b>\n"
+        f"📌 Tên: <b>{title}</b>\n"
+        f"🆔 ID: <code>{chat.id}</code>\n"
+        f"🔗 Link: {link}\n"
+        f"👥 Thành viên: {count_s}\n"
+        f"📝 Loại: {type_label}</blockquote>"
+    )
+    try:
+        me = await app.get_chat_member(chat.id, "me")
+    except Exception:
+        me = None
+    if me is None:
+        perm = "Không lấy được quyền (bot có thể đã bị xóa khỏi nhóm)."
+    elif me.status == enums.ChatMemberStatus.OWNER:
+        perm = "👑 <b>Chủ sở hữu</b> — toàn quyền."
+    elif me.status == enums.ChatMemberStatus.ADMINISTRATOR:
+        labels = (
+            _PRIV_LABELS_CHANNEL
+            if chat.type == enums.ChatType.CHANNEL
+            else _PRIV_LABELS_GROUP
+        )
+        privs = getattr(me, "privileges", None)
+        rows = ["🛡️ <b>Quản trị viên</b>"]
+        for attr, label in labels:
+            has = bool(privs and getattr(privs, attr, False))
+            rows.append(f"{'✅' if has else '❌'} {label}")
+        perm = "\n".join(rows)
+    else:
+        status_label = {
+            enums.ChatMemberStatus.MEMBER: "👤 Thành viên thường",
+            enums.ChatMemberStatus.RESTRICTED: "⛔ Bị hạn chế",
+            enums.ChatMemberStatus.LEFT: "🚪 Đã rời nhóm",
+            enums.ChatMemberStatus.BANNED: "🚫 Bị cấm",
+        }.get(me.status, str(me.status))
+        perm = f"{status_label} — không có quyền quản trị."
+    perms = "<blockquote expandable>🤖 <b>QUYỀN CỦA BOT</b>\n" + perm + "</blockquote>"
+    await message.reply(info + "\n\n" + perms)
 
 
 @app.on_message(
