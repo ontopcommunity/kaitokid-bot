@@ -230,20 +230,24 @@ async def afk_state(_, ctx: Message, strings):
 async def afk_watcher_func(self: Client, ctx: Message, strings):
     if ctx.sender_chat:
         return
+    # Tin nhắn hệ thống (vào/ra nhóm, đổi ảnh nhóm...) không phải người
+    # dùng nhắn — bỏ qua, nếu không vừa AFK xong vào nhóm là bot báo
+    # "đã quay lại" dù người dùng chưa nhắn gì.
+    if getattr(ctx, "service", None):
+        return
+    if not ctx.from_user:
+        return
+    # Bỏ qua chính lệnh AFK (mọi tiền tố / . !, kể cả caption) — nếu không,
+    # vừa bật AFK xong watcher đã gỡ AFK rồi báo "đã quay lại".
+    # (Không dùng entity BOT_COMMAND nữa: Telegram chỉ tạo entity này cho
+    # tiền tố "/", còn "!afk"/".afk" không có entity nên guard cũ lọt.)
+    _text = (ctx.text or ctx.caption or "").strip().lower()
+    if _text:
+        _first = _text.split(None, 1)[0].split("@")[0]
+        if _first in ("/afk", "!afk", ".afk"):
+            return
     userid = ctx.from_user.id
     user_name = ctx.from_user.mention
-    if ctx.entities:
-        possible = ["/afk", f"/afk@{self.me.username}", "!afk"]
-        message_text = ctx.text or ctx.caption
-        for entity in ctx.entities:
-            try:
-                if (
-                    entity.type == enums.MessageEntityType.BOT_COMMAND
-                    and (message_text[0 : 0 + entity.length]).lower() in possible
-                ):
-                    return
-            except UnicodeDecodeError:  # Some weird character make error
-                return
 
     msg = ""
     replied_user_id = 0
