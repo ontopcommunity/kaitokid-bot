@@ -455,39 +455,57 @@ async def _members_count(chat) -> str:
 @new_task
 async def list_groups(_, message: Message):
     msg = await message.reply("Đang lấy danh sách nhóm...")
+    # Bot không dùng được messages.GetDialogs (Telegram cấm bot), nên lấy
+    # danh sách nhóm từ DB kk_groups (bot ghi lại khi gặp nhóm), rồi lấy
+    # tên/link/số member trực tiếp từ Telegram cho từng nhóm.
     try:
-        groups = []
-        async for dialog in app.get_dialogs():
-            chat = dialog.chat
-            if chat.type in (
-                enums.ChatType.GROUP,
-                enums.ChatType.SUPERGROUP,
-                enums.ChatType.CHANNEL,
-            ):
-                groups.append(chat)
+        chats = await db.get_all_chats()
+        rows = []
+        async for chat in chats:
+            rows.append(chat)
     except Exception as e:
         return await msg.edit_text(
             f"Không lấy được danh sách nhóm: {html.escape(str(e))}"
         )
-    if not groups:
+    if not rows:
         return await msg.edit_text("Bot chưa ở trong nhóm/kênh nào.")
     lines = []
-    for i, chat in enumerate(groups, 1):
-        title = html.escape(chat.title or "Không tên")
-        type_label = _CHAT_TYPE_LABEL.get(chat.type, "Nhóm")
-        count_s = await _members_count(chat)
-        link = html.escape(_chat_link(chat))
+    skipped = 0
+    for row in rows:
+        chat_id = row.get("id")
+        try:
+            full = await app.get_chat(chat_id)
+        except Exception:
+            # bot đã rời nhóm hoặc không vào được nữa
+            skipped += 1
+            continue
+        title = html.escape(full.title or row.get("title") or "Không tên")
+        type_label = _CHAT_TYPE_LABEL.get(full.type, "Nhóm")
+        count_s = await _members_count(full)
+        link = html.escape(_chat_link(full))
+        disabled = ""
+        try:
+            if row.get("chat_status", {}).get("is_disabled"):
+                disabled = " (Đã cấm)"
+        except Exception:
+            pass
         lines.append(
-            f"{i}. <b>{title}</b> ({type_label})\n"
-            f"   🆔 <code>{chat.id}</code>\n"
+            f"{len(lines) + 1}. <b>{title}</b> ({type_label}){disabled}\n"
+            f"   🆔 <code>{full.id}</code>\n"
             f"   🔗 {link}\n"
             f"   👥 {count_s} thành viên"
         )
+    if not lines:
+        return await msg.edit_text(
+            "Bot chưa ở trong nhóm/kênh nào (hoặc đã rời hết)."
+        )
     text = (
-        f"<blockquote expandable>📋 <b>DANH SÁCH NHÓM CÓ BOT</b> ({len(groups)})\n\n"
+        f"<blockquote expandable>📋 <b>DANH SÁCH NHÓM CÓ BOT</b> ({len(lines)})\n\n"
         + "\n\n".join(lines)
         + "</blockquote>"
     )
+    if skipped:
+        text += f"\n\n<i>Bỏ qua {skipped} nhóm bot đã rời/không vào được.</i>"
     try:
         await msg.edit_text(text)
     except MessageTooLong:
