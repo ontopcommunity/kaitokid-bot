@@ -3,9 +3,15 @@ from logging import getLogger
 
 from curses.ascii import isblank
 
-from pyrogram import Client, filters
+from pyrogram import Client, enums, filters
+from pyrogram.enums import ChatMemberStatus as CMS
 from pyrogram.errors import ChannelPrivate, PeerIdInvalid
-from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import (
+    ChatMemberUpdated,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+)
 
 from database.users_chats_db import db
 from kaitokid import app
@@ -14,6 +20,76 @@ from kaitokid.log_channel import send_log
 from kaitokid.vars import COMMAND_HANDLER, SUDO, SUPPORT_CHAT
 
 LOGGER = getLogger("KaitoKid")
+
+
+async def _resolve_chat_link(client: Client, chat) -> str:
+    """Lấy link nhóm/kênh để ghi vào log khi bot được thêm vào.
+
+    Thứ tự: (1) link công khai t.me/username nếu có; (2) invite_link có
+    sẵn trên đối tượng chat; (3) nếu bot là admin và có quyền mời người
+    (can_invite_users) thì xuất link mời — kể cả nhóm/kênh riêng tư chưa
+    có link công khai. Không lấy được thì trả về 'Không có link'.
+    """
+    if getattr(chat, "username", None):
+        return f"https://t.me/{chat.username}"
+    if getattr(chat, "invite_link", None):
+        return chat.invite_link
+    try:
+        me = await client.get_chat_member(chat.id, "me")
+        priv = getattr(me, "privileges", None)
+        if priv and getattr(priv, "can_invite_users", False):
+            link = await client.export_chat_invite_link(chat.id)
+            if link:
+                return link
+    except Exception as e:
+        LOGGER.debug(f"Không xuất được invite link cho {chat.id}: {e}")
+    return "Không có link"
+
+
+@app.on_chat_member_updated(group=-1)
+@use_chat_lang()
+async def bot_added_handler(client: Client, member: ChatMemberUpdated, strings):
+    """Log ngay khi CHÍNH BOT được thêm vào nhóm/kênh (kể cả kênh).
+
+    Chạy trước grp_bd (log ở tin nhắn đầu tiên) nên log về kênh ngay lúc
+    bot vừa được thêm, không phải đợi có người nhắn. Tránh log trùng với
+    grp_bd bằng cách ghi chat vào DB ngay sau khi log — grp_bd thấy chat
+    đã có trong DB thì bỏ qua.
+    """
+    try:
+        new = member.new_chat_member
+        if not new:
+            return
+        me = await client.get_me()
+        if new.user.id != me.id:
+            return  # Không phải bot, bỏ qua (người khác tham gia)
+        if new.status not in (CMS.MEMBER, CMS.ADMINISTRATOR):
+            return  # Bot bị xóa/kick, không phải được thêm
+        old = member.old_chat_member
+        if old and old.status in (CMS.MEMBER, CMS.ADMINISTRATOR, CMS.OWNER):
+            return  # Bot đã ở trong này từ trước
+        chat = member.chat
+        if await db.is_chat_exist(chat.id):
+            return  # Đã log rồi (grp_bd log trước)
+        link = await _resolve_chat_link(client, chat)
+        try:
+            total = await client.get_chat_members_count(chat.id)
+        except Exception:
+            total = "Không rõ"
+        r_j = member.from_user.mention if member.from_user else "Không rõ"
+        if chat.type == enums.ChatType.CHANNEL:
+            text = strings("log_bot_added_channel", context="grup_tools").format(
+                ttl=chat.title, cid=chat.id, tot=total, r_j=r_j, link=link
+            )
+        else:
+            text = strings("log_bot_added", context="grup_tools").format(
+                ttl=chat.title, cid=chat.id, tot=total, r_j=r_j, link=link
+            )
+        send_log(client, text)
+        await db.add_chat(chat.id, chat.title)
+    except Exception as e:
+        LOGGER.debug(f"bot_added_handler lỗi: {e}")
+
 
 @app.on_message(filters.incoming & filters.private, group=-5)
 async def ban_reply(_, ctx: Message):
@@ -38,10 +114,11 @@ async def grp_bd(self: Client, ctx: Message, strings):
         except ChannelPrivate:
             await ctx.stop_propagation()
         r_j = ctx.from_user.mention if ctx.from_user else "Anonymous"
+        link = await _resolve_chat_link(self, ctx.chat)
         send_log(
             self,
             strings("log_bot_added", context="grup_tools").format(
-                ttl=ctx.chat.title, cid=ctx.chat.id, tot=total, r_j=r_j
+                ttl=ctx.chat.title, cid=ctx.chat.id, tot=total, r_j=r_j, link=link
             ),
         )
         await db.add_chat(ctx.chat.id, ctx.chat.title)
