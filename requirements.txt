@@ -44,3 +44,4 @@ python-multipart
 standard-imghdr
 dnspython
 yt-dlp
+qrcode[pil]
