@@ -7,9 +7,14 @@ from pyrogram import filters
 from pyrogram.types import Message
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
-from kaitokid.helper.functions import get_sender
+from kaitokid.helper.functions import (
+    DAILY_LIMIT,
+    get_sender,
+    is_daily_unlimited,
+    rate_day,
+)
 from kaitokid.vars import COMMAND_HANDLER
-from database.funny_db import can_use_command, update_user_command_usage
+from database.funny_db import get_daily_usage_count, increment_daily_usage
 
 LOGGER = getLogger("KaitoKid")
 
@@ -141,11 +146,16 @@ async def process_command(ctx: Message, command_type: str):
         chat_id = ctx.chat.id
 
         # Kiểm tra xem người gửi có thể sử dụng lệnh không
-        if not await can_use_command(chat_id, sender_id, command_type):
-            await msg.edit_msg(
-                f"🚫 Bạn đã sử dụng lệnh /{command_type} hôm nay. Hãy thử lại vào ngày mai! 😊"
+        # (admin/chủ bot vô hạn; người khác tối đa 10 lượt/ngày/lệnh).
+        if not await is_daily_unlimited(ctx, sender_id):
+            used = await get_daily_usage_count(
+                chat_id, sender_id, command_type, rate_day()
             )
-            return
+            if used >= DAILY_LIMIT:
+                await msg.edit_msg(
+                    f"🚫 Bạn đã dùng hết {DAILY_LIMIT} lượt lệnh /{command_type} hôm nay. Hãy thử lại vào ngày mai! 😊"
+                )
+                return
 
         # Kiểm tra xem có trả lời tin nhắn hợp lệ không
         target_name = None
@@ -187,8 +197,9 @@ async def process_command(ctx: Message, command_type: str):
         image_path = os.path.join(os.getcwd(), "assets", f"{command_type}.png")
         image_exists = os.path.exists(image_path)
 
-        # Cập nhật dữ liệu sử dụng lệnh cho người gửi
-        await update_user_command_usage(chat_id, sender_id, command_type)
+        # Cập nhật dữ liệu sử dụng lệnh cho người gửi (admin không tính lượt).
+        if not await is_daily_unlimited(ctx, sender_id):
+            await increment_daily_usage(chat_id, sender_id, command_type, rate_day())
 
         # Gửi phản hồi
         if image_exists:
