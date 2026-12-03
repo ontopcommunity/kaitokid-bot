@@ -2,7 +2,6 @@ import os
 import re
 import logging
 from logging import getLogger
-from asyncio import gather
 
 from pyrogram.types import Message
 from pySmartDL import SmartDL
@@ -11,6 +10,7 @@ from kaitokid import app
 from kaitokid.core.decorator import new_task
 from kaitokid.helper.functions import get_sender
 from kaitokid.helper.localization import use_chat_lang
+from kaitokid.helper.upload_progress import send_with_progress
 
 LOGGER = getLogger("KaitoKid")
 
@@ -57,15 +57,23 @@ async def take_ss(_, ctx: Message, strings):
             url, download_file_path, progress_bar=False, timeout=15, verify=False
         )
         downloader.start(blocking=True)
-        await gather(
-            *[
-                # ctx.reply_document(download_file_path),
-                ctx.reply_photo(download_file_path, caption=strings("str_credit")),
-            ]
+        await send_with_progress(
+            msg,
+            lambda p: ctx.reply_photo(
+                download_file_path,
+                caption=strings("str_credit"),
+                progress=p,
+            ),
+            label="Đang tải ảnh lên",
         )
-        await msg.delete_msg()
         if os.path.exists(download_file_path):
             os.remove(download_file_path)
     except Exception as e:
         LOGGER.warning(f"/webss thất bại ({raw}): {e}")
-        await msg.edit_msg(strings("ss_failed_str").format(url=raw))
+        try:
+            await msg.edit_msg(strings("ss_failed_str").format(url=raw))
+        except Exception:
+            try:
+                await ctx.reply_msg(strings("ss_failed_str").format(url=raw))
+            except Exception:
+                pass
