@@ -50,6 +50,15 @@ BANK_VQRQ = "VQRQABVBL4288"
 BANK_ACCOUNT_NO = "0374249125"
 BANK_ACCOUNT_NAME = "CAO NHAT MINH"
 DONATE_CONTENT = "donate kaitokid"
+# Caption cu cua /donate (truoc khi doi sang QR VietQR) — Minh bao giu lai.
+DONATE_CAPTION = (
+    "Xin chào, Nếu bạn thấy bot này hữu ích, bạn có thể quyên góp vào "
+    "tài khoản bên dưới. Bởi vì bot này chạy trên server không miễn phí. "
+    "Cảm ơn.\n\n"
+    "<b>Các phương thức ủng hộ:</b>\n"
+    "<b>Ngân hàng MBBank:</b> VQRQABVBL4288 (CAO NHAT MINH)\n\n"
+    "Liên hệ / hỗ trợ: https://t.me/sharecongngheontop"
+)
 BANK_API_URL = os.environ.get("DONATE_BANK_API_URL", "").strip()
 
 POLL_SEC = 3.5          # mỗi lần đọc API cách nhau 3.5s
@@ -310,11 +319,11 @@ async def donate_cmd(client, message: Message):
         return await message.reply(
             "<blockquote>❌ Không tạo được mã QR lúc này, thử lại sau nhé.</blockquote>"
         )
-    # Chỉ gửi ảnh QR, không nói gì thêm.
+    # Gui anh QR kem caption cu (tin nhan donate goc).
     try:
         buf = io.BytesIO(png)
         buf.name = "qr.png"
-        await message.reply_photo(photo=buf)
+        await message.reply_photo(photo=buf, caption=DONATE_CAPTION)
     except Exception as e:
         LOGGER.warning(f"Không gửi được QR donate: {e}")
         return
