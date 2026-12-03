@@ -208,30 +208,6 @@ async def delete_logs(_, ctx: Message, strings):
         await msg.edit_msg(f"Lỗi khi xóa logs: {str(e)}")
 
 
-@app.on_message(filters.command(["donate"], COMMAND_HANDLER))
-async def donate(self: Client, ctx: Message):
-    try:
-        await self.send_photo(
-            ctx.chat.id,
-            "https://api.dabeecao.org/data/tin-toi-di.jpg",
-            caption="Xin chào, Nếu bạn thấy bot này hữu ích, bạn có thể quyên góp vào tài khoản bên dưới. Bởi vì bot này chạy trên server không miễn phí. Cảm ơn.\n\n<b>Các phương thức ủng hộ:</b>\n<b>Ngân hàng MBBank:</b> VQRQABVBL4288 (CAO NHAT MINH)\n\nLiên hệ / hỗ trợ: https://t.me/sharecongngheontop",
-            reply_to_message_id=ctx.id,
-            message_effect_id=5159385139981059251
-            if ctx.chat.type.value == "private"
-            else None,
-        )
-    except (ChatSendPlainForbidden, ChatSendPhotosForbidden):
-        send_log(
-            self,
-            log_block(
-                "⚠️ <b>BOT RỜI NHÓM</b>",
-                [
-                    f"💬 Nhóm: <code>{ctx.chat.id}</code>",
-                    "❌ Bot không có quyền gửi tin trong nhóm nên đã rời đi.",
-                ],
-            ),
-        )
-        await ctx.chat.leave()
 
 @app.on_message(filters.command(["stats"], COMMAND_HANDLER) & filters.user(SUDO))
 @new_task
