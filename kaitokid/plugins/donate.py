@@ -402,6 +402,10 @@ async def checkgd_cmd(client, message: Message):
         )
     content = parts[1].strip()
     txs = await _fetch_bank_txs(rows=50, days=7)
+    if txs is None:
+        return await message.reply(
+            "<blockquote>❌ Không đọc được lịch sử bank (API lỗi hoặc chưa cấu hình). Thử lại sau nhé.</blockquote>"
+        )
     tx = _find_newest_match(txs, content, since=None)
     if not tx:
         return await message.reply(
