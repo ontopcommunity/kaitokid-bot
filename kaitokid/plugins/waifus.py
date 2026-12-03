@@ -6,8 +6,13 @@ from pyrogram import filters
 from pyrogram.types import Message
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
+from kaitokid.helper.functions import (
+    DAILY_LIMIT,
+    is_daily_unlimited,
+    rate_day,
+)
 from kaitokid.vars import COMMAND_HANDLER
-from database.funny_db import can_use_command, update_user_command_usage
+from database.funny_db import get_daily_usage_count, increment_daily_usage
 
 LOGGER = getLogger("KaitoKid")
 
@@ -66,11 +71,16 @@ async def animation_command(_, ctx: Message):
         command = ctx.command[0].lower()
 
         # Check if sender can use the command
-        if not await can_use_command(chat_id, sender_id, command):
-            await msg.edit_msg(
-                f"🚫 Bạn đã sử dụng lệnh /{command} hôm nay. Hãy thử lại vào ngày mai! 😊"
+        # (admin/chủ bot vô hạn; người khác tối đa 10 lượt/ngày/lệnh).
+        if not await is_daily_unlimited(ctx, sender_id):
+            used = await get_daily_usage_count(
+                chat_id, sender_id, command, rate_day()
             )
-            return
+            if used >= DAILY_LIMIT:
+                await msg.edit_msg(
+                    f"🚫 Bạn đã dùng hết {DAILY_LIMIT} lượt lệnh /{command} hôm nay. Hãy thử lại vào ngày mai! 😊"
+                )
+                return
 
         # Determine target
         target = sender
@@ -88,8 +98,9 @@ async def animation_command(_, ctx: Message):
         if gif_url:
             caption = f"{sender} {COMMANDS[command]['text']} {target}! {COMMANDS[command]['emoji']}"
             await ctx.reply_animation(animation=gif_url, caption=caption, quote=True)
-            # Update sender's command usage
-            await update_user_command_usage(chat_id, sender_id, command)
+            # Update sender's command usage (admin không tính lượt).
+            if not await is_daily_unlimited(ctx, sender_id):
+                await increment_daily_usage(chat_id, sender_id, command, rate_day())
             await msg.delete()
         else:
             await msg.edit_msg("Không thể lấy ảnh động. Vui lòng thử lại sau!")
