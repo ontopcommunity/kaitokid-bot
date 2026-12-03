@@ -1,14 +1,17 @@
 import random
 import logging
 from logging import getLogger
-from datetime import datetime
-from zoneinfo import ZoneInfo
 from pyrogram import filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
-from kaitokid.helper.functions import get_sender
-from kaitokid.vars import COMMAND_HANDLER, SUDO, TZ
+from kaitokid.helper.functions import (
+    DAILY_LIMIT,
+    get_sender,
+    is_daily_unlimited,
+    rate_day,
+)
+from kaitokid.vars import COMMAND_HANDLER
 from database.funny_db import get_daily_usage_count, increment_daily_usage
 
 LOGGER = getLogger("KaitoKid")
@@ -43,42 +46,21 @@ BUTTON = [[InlineKeyboardButton("Ủng Hộ", url="https://t.me/sharecongngheont
 # Giới hạn lượt đánh giá mỗi ngày (tính theo từng lệnh, theo giờ VN).
 # Chủ bot (SUDO) không giới hạn; người khác tối đa 10 lượt/ngày/lệnh.
 # Hết lượt: handler im lặng bỏ qua, bot không báo gì.
-RATE_LIMIT = 10
-
-
-def _rate_day():
-    """Ngày hiện tại theo múi giờ của bot (mặc định giờ VN)."""
-    return datetime.now(ZoneInfo(TZ)).date()
-
-
-async def _is_unlimited(ctx, user_id: int) -> bool:
-    """Admin không giới hạn lượt đánh giá: chủ bot (SUDO), admin nhóm,
-    và acc dùng kênh để nhắn (ID âm — đăng bằng kênh là đã có quyền admin
-    kênh đó nên cũng được miễn)."""
-    if user_id in SUDO:
-        return True
-    if user_id < 0:
-        # Kênh: không xác định được user đứng sau, mà đăng bằng kênh
-        # thì đã là admin kênh — miễn giới hạn.
-        return True
-    try:
-        member = await ctx.chat.get_member(user_id)
-        return member.status.value in ("administrator", "creator")
-    except Exception:
-        return False
+# (Logic dùng chung nằm ở kaitokid/helper/functions.py.)
+RATE_LIMIT = DAILY_LIMIT
 
 
 async def _can_rate(ctx, chat_id: int, user_id: int, command: str) -> bool:
-    if await _is_unlimited(ctx, user_id):
+    if await is_daily_unlimited(ctx, user_id):
         return True
-    count = await get_daily_usage_count(chat_id, user_id, command, _rate_day())
+    count = await get_daily_usage_count(chat_id, user_id, command, rate_day())
     return count < RATE_LIMIT
 
 
 async def _record_rate(ctx, chat_id: int, user_id: int, command: str):
-    if await _is_unlimited(ctx, user_id):
+    if await is_daily_unlimited(ctx, user_id):
         return
-    await increment_daily_usage(chat_id, user_id, command, _rate_day())
+    await increment_daily_usage(chat_id, user_id, command, rate_day())
 
 # Hàm chung để xử lý các lệnh
 async def handle_fun_command(ctx, command, caption_template, emoji):
