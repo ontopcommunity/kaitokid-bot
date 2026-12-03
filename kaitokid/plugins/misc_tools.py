@@ -38,6 +38,7 @@ from kaitokid.helper.functions import get_sender
 from kaitokid.helper.http import fetch
 from kaitokid.helper.image_cards import make_info_card
 from kaitokid.helper.tools import gen_trans_image, rentry
+from kaitokid.helper.upload_progress import send_with_progress
 from kaitokid.vars import COMMAND_HANDLER
 from utils import extract_user, get_file_id
 
@@ -278,8 +279,11 @@ async def tts_convert(_, message):
     except ValueError as err:
         await msg.edit(f"Error: <code>{str(err)}</code>")
         return
-    await msg.delete()
-    await msg.reply_audio(fname)
+    await send_with_progress(
+        msg,
+        lambda p: msg.reply_audio(fname, progress=p),
+        label="Đang tải nhạc lên",
+    )
     if os.path.exists(fname):
         os.remove(fname)
 
@@ -466,22 +470,32 @@ async def who_is(client, message):
     reply_markup = InlineKeyboardMarkup(buttons)
     try:
         if card_path:
-            await message.reply_photo(
-                photo=card_path,
-                quote=True,
-                reply_markup=reply_markup,
-                caption=caption_out,
-                parse_mode=ParseMode.HTML,
-                disable_notification=True,
+            await send_with_progress(
+                status_message,
+                lambda p: message.reply_photo(
+                    photo=card_path,
+                    quote=True,
+                    reply_markup=reply_markup,
+                    caption=caption_out,
+                    parse_mode=ParseMode.HTML,
+                    disable_notification=True,
+                    progress=p,
+                ),
+                label="Đang tải ảnh lên",
             )
         elif avatar_path:
-            await message.reply_photo(
-                photo=avatar_path,
-                quote=True,
-                reply_markup=reply_markup,
-                caption=caption_out,
-                parse_mode=ParseMode.HTML,
-                disable_notification=True,
+            await send_with_progress(
+                status_message,
+                lambda p: message.reply_photo(
+                    photo=avatar_path,
+                    quote=True,
+                    reply_markup=reply_markup,
+                    caption=caption_out,
+                    parse_mode=ParseMode.HTML,
+                    disable_notification=True,
+                    progress=p,
+                ),
+                label="Đang tải ảnh lên",
             )
         else:
             await message.reply_text(
@@ -498,7 +512,10 @@ async def who_is(client, message):
                     os.remove(p)
                 except OSError:
                     pass
-    await status_message.delete_msg()
+    try:
+        await status_message.delete_msg()
+    except Exception:
+        pass
 
 
 @app.on_callback_query(filters.regex("^close"))
