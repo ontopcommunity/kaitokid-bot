@@ -40,6 +40,7 @@ from pyrogram.types import (
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.helper.image_cards import make_info_card
+from kaitokid.helper.upload_progress import send_with_progress
 from kaitokid.vars import COMMAND_HANDLER
 
 LOGGER = getLogger("KaitoKid")
@@ -345,16 +346,21 @@ async def _handle_soundcloud(msg: Message, url: str):
         kb = _open_link_kb(permalink)
 
         if audio_path and os.path.exists(audio_path) and os.path.getsize(audio_path) > 0:
-            await msg.reply_audio(
-                audio=audio_path,
-                caption=caption,
-                parse_mode=enums.ParseMode.HTML,
-                title=title,
-                performer=author,
-                duration=duration_sec or None,
-                thumb=str(thumb_path) if thumb_path else None,
-                reply_markup=kb,
-                quote=True,
+            await send_with_progress(
+                status,
+                lambda p: msg.reply_audio(
+                    audio=audio_path,
+                    caption=caption,
+                    parse_mode=enums.ParseMode.HTML,
+                    title=title,
+                    performer=author,
+                    duration=duration_sec or None,
+                    thumb=str(thumb_path) if thumb_path else None,
+                    reply_markup=kb,
+                    quote=True,
+                    progress=p,
+                ),
+                label="Đang tải nhạc lên",
             )
         else:
             # Không tải được file thì vẫn gửi info + nút mở link.
@@ -365,13 +371,16 @@ async def _handle_soundcloud(msg: Message, url: str):
                 quote=True,
                 disable_web_page_preview=False,
             )
-        await status.delete()
+            await status.delete()
     except Exception as e:
         LOGGER.exception("SoundCloud handler error")
         try:
             await status.edit_text(f"❌ Lỗi: {e}")
         except Exception:
-            pass
+            try:
+                await msg.reply_text(f"❌ Lỗi: {e}", quote=True)
+            except Exception:
+                pass
     finally:
         if audio_path and os.path.exists(audio_path):
             try:
@@ -548,20 +557,27 @@ async def _handle_tiktok_video(msg: Message, url: str):
             + "📥 Nguồn: TikTok"
             + "</blockquote>"
         )
-        await msg.reply_video(
-            video=str(video_path),
-            caption=caption,
-            parse_mode=enums.ParseMode.HTML,
-            reply_markup=_open_link_kb(url),
-            quote=True,
+        await send_with_progress(
+            status,
+            lambda p: msg.reply_video(
+                video=str(video_path),
+                caption=caption,
+                parse_mode=enums.ParseMode.HTML,
+                reply_markup=_open_link_kb(url),
+                quote=True,
+                progress=p,
+            ),
+            label="Đang tải video lên",
         )
-        await status.delete()
     except Exception as e:
         LOGGER.exception("TikTok video handler error")
         try:
             await status.edit_text(f"❌ Lỗi: {e}")
         except Exception:
-            pass
+            try:
+                await msg.reply_text(f"❌ Lỗi: {e}", quote=True)
+            except Exception:
+                pass
     finally:
         if video_path and os.path.exists(video_path):
             try:
@@ -591,12 +607,18 @@ async def tiktok_audio_callback(_, query: CallbackQuery):
         async with aiohttp.ClientSession() as session:
             await _download_file(session, info["music"], audio_path)
         title = info.get("title") or "Nhạc TikTok"
-        await query.message.reply_audio(
-            audio=str(audio_path),
-            title=title,
-            caption=f"🎵 <b>{_esc(title)}</b>",
-            parse_mode=enums.ParseMode.HTML,
-            quote=True,
+        status = await query.message.reply_text("🎵 Đang tải nhạc...", quote=True)
+        await send_with_progress(
+            status,
+            lambda p: query.message.reply_audio(
+                audio=str(audio_path),
+                title=title,
+                caption=f"🎵 <b>{_esc(title)}</b>",
+                parse_mode=enums.ParseMode.HTML,
+                quote=True,
+                progress=p,
+            ),
+            label="Đang tải nhạc lên",
         )
     except Exception as e:
         LOGGER.warning("TikTok audio download fail: %s", e)
@@ -684,20 +706,30 @@ async def tiktok_user_info(_, ctx: Message):
             card_path = None
         try:
             if card_path:
-                await ctx.reply_photo(
-                    photo=card_path,
-                    caption=caption,
-                    parse_mode=enums.ParseMode.HTML,
-                    reply_markup=kb,
-                    quote=True,
+                await send_with_progress(
+                    status,
+                    lambda p: ctx.reply_photo(
+                        photo=card_path,
+                        caption=caption,
+                        parse_mode=enums.ParseMode.HTML,
+                        reply_markup=kb,
+                        quote=True,
+                        progress=p,
+                    ),
+                    label="Đang tải ảnh lên",
                 )
             elif avatar:
-                await ctx.reply_photo(
-                    photo=avatar,
-                    caption=caption,
-                    parse_mode=enums.ParseMode.HTML,
-                    reply_markup=kb,
-                    quote=True,
+                await send_with_progress(
+                    status,
+                    lambda p: ctx.reply_photo(
+                        photo=avatar,
+                        caption=caption,
+                        parse_mode=enums.ParseMode.HTML,
+                        reply_markup=kb,
+                        quote=True,
+                        progress=p,
+                    ),
+                    label="Đang tải ảnh lên",
                 )
             else:
                 await ctx.reply_text(
@@ -707,6 +739,7 @@ async def tiktok_user_info(_, ctx: Message):
                     quote=True,
                     disable_web_page_preview=True,
                 )
+                await status.delete()
         finally:
             for p in (avatar_path, card_path):
                 if p:
@@ -714,13 +747,15 @@ async def tiktok_user_info(_, ctx: Message):
                         os.remove(p)
                     except OSError:
                         pass
-        await status.delete()
     except Exception as e:
         LOGGER.exception("TikTok user handler error")
         try:
             await status.edit_text(f"❌ Lỗi: {e}")
         except Exception:
-            pass
+            try:
+                await ctx.reply_text(f"❌ Lỗi: {e}", quote=True)
+            except Exception:
+                pass
 
 
 # ---------------------------------------------------------------- Video nền tảng khác
@@ -848,14 +883,18 @@ async def _handle_studiointernet(msg: Message, url: str):
             + f"📥 Nguồn: {_esc(source)}"
             + "</blockquote>"
         )
-        await msg.reply_video(
-            video=str(video_path),
-            caption=caption,
-            parse_mode=enums.ParseMode.HTML,
-            reply_markup=_open_link_kb(url),
-            quote=True,
+        await send_with_progress(
+            status,
+            lambda p: msg.reply_video(
+                video=str(video_path),
+                caption=caption,
+                parse_mode=enums.ParseMode.HTML,
+                reply_markup=_open_link_kb(url),
+                quote=True,
+                progress=p,
+            ),
+            label="Đang tải video lên",
         )
-        await status.delete()
     except Exception as e:
         LOGGER.warning("studiointernet fail, fallback yt-dlp: %s", e)
         try:
@@ -901,14 +940,18 @@ async def _handle_generic_video(msg: Message, url: str):
             + f"📥 Nguồn: {_esc(host)}"
             + "</blockquote>"
         )
-        await msg.reply_video(
-            video=video_path,
-            caption=caption,
-            parse_mode=enums.ParseMode.HTML,
-            reply_markup=_open_link_kb(url),
-            quote=True,
+        await send_with_progress(
+            status,
+            lambda p: msg.reply_video(
+                video=video_path,
+                caption=caption,
+                parse_mode=enums.ParseMode.HTML,
+                reply_markup=_open_link_kb(url),
+                quote=True,
+                progress=p,
+            ),
+            label="Đang tải video lên",
         )
-        await status.delete()
     except Exception as e:
         LOGGER.exception("Generic video handler error")
         err = str(e)
@@ -927,7 +970,10 @@ async def _handle_generic_video(msg: Message, url: str):
         try:
             await status.edit_text(err_msg)
         except Exception:
-            pass
+            try:
+                await msg.reply_text(err_msg, quote=True)
+            except Exception:
+                pass
     finally:
         if video_path and os.path.exists(video_path):
             try:
