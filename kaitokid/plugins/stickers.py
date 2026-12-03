@@ -30,6 +30,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from kaitokid import app
 from kaitokid.helper import fetch, use_chat_lang
 from kaitokid.helper.functions import get_sender
+from kaitokid.helper.upload_progress import send_with_progress
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.vars import COMMAND_HANDLER, LOG_CHANNEL, SUDO
 
@@ -364,11 +365,15 @@ async def memify(_, message):
                 await processing_msg.edit("Không thể xử lý video/GIF. Đảm bảo FFmpeg được cài đặt và file hợp lệ.")
                 return
             hapus(file_path)
-            await processing_msg.delete()
-            await message.reply_video(
-                output_file,
-                caption="Meme Video/GIF by KaitoKid",
-                disable_notification=True
+            await send_with_progress(
+                processing_msg,
+                lambda p: message.reply_video(
+                    output_file,
+                    caption="Meme Video/GIF by KaitoKid",
+                    disable_notification=True,
+                    progress=p,
+                ),
+                label="Đang tải video lên",
             )
         elif reply.sticker and (reply.sticker.is_animated or is_webm):
             temp_image = await get_middle_frame(file_path)
@@ -398,7 +403,13 @@ async def memify(_, message):
 
     except Exception as err:
         LOGGER.error(f"Error in memify: {str(err)}", exc_info=True)
-        await processing_msg.edit(f"Lỗi: {str(err)}")
+        try:
+            await processing_msg.edit(f"Lỗi: {str(err)}")
+        except Exception:
+            try:
+                await message.reply_text(f"Lỗi: {str(err)}", quote=True)
+            except Exception:
+                pass
     finally:
         for file in [webp, png, file_path, output_file]:
             try:
