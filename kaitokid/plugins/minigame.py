@@ -140,9 +140,11 @@ def _parse_amount(text: str, balance: int):
 
 
 async def _ensure_playable(user_id: int):
-    """Hết tiền thì cấp lại 500k để chơi tiếp. Trả về (số dư, vừa_cấp).
+    """Trả về (số dư, vừa_cấp).
 
     Chủ bot luôn có số dư OWNER_BAL (hiển thị Vô hạn).
+    Người chơi mới lần đầu được cấp 500k (game_db.ensure_user tự tạo
+    tài khoản). Hết tiền (số dư 0) thì là 0, không cấp lại nữa.
     """
     if _is_owner(user_id):
         bal = await game_db.get_balance(user_id)
@@ -150,9 +152,6 @@ async def _ensure_playable(user_id: int):
             bal = await game_db.add_balance(user_id, OWNER_BAL - bal)
         return bal, False
     bal = await game_db.get_balance(user_id)
-    if bal <= 0:
-        bal = await game_db.add_balance(user_id, game_db.START_BALANCE)
-        return bal, True
     return bal, False
 
 
