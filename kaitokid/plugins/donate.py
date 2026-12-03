@@ -296,10 +296,11 @@ async def donate_cmd(client, message: Message):
         return await message.reply(
             "<blockquote>❌ Tính năng donate chưa được cấu hình (thiếu API bank).</blockquote>"
         )
-    sender = get_sender(message)
+    sender_id, sender_name = get_sender(message)
     mention = (
-        f"<a href='tg://user?id={sender.id}'>{html.escape(sender.first_name)}</a>"
-        if sender else "bạn"
+        f"<a href='tg://user?id={sender_id}'>{html.escape(sender_name)}</a>"
+        if sender_id
+        else "bạn"
     )
     try:
         payload = vietqr_payload(DONATE_CONTENT)
