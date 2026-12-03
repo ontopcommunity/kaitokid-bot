@@ -42,21 +42,23 @@ async def add_balance(user_id: int, delta: int) -> int:
     return row["balance"]
 
 
-async def transfer(sender_id: int, receiver_id: int, amount: int):
+async def transfer(sender_id: int, receiver_id: int, amount: int, is_owner: bool = False):
     """Chuyển tiền: trừ người gửi, cộng người nhận (1 transaction).
 
     Trả về (ok, lý_do, số_dư_người_gửi_mới, số_dư_người_nhận_mới).
+    Chủ bot (is_owner=True) được tặng bao nhiêu cũng được, số dư
+    người gửi kẹp ở 0 chứ không âm.
     """
     if amount <= 0:
         return False, "Số tiền phải lớn hơn 0.", None, None
     if sender_id == receiver_id:
         return False, "Không thể tự tặng cho chính mình.", None, None
     sender_bal = await ensure_user(sender_id)
-    if sender_bal < amount:
+    if not is_owner and sender_bal < amount:
         return False, "Không đủ số dư để tặng.", sender_bal, None
     await ensure_user(receiver_id)
     await execute(
-        "UPDATE kk_game_balance SET balance = balance - $2, "
+        "UPDATE kk_game_balance SET balance = GREATEST(balance - $2, 0), "
         "updated_at = now() WHERE user_id = $1",
         sender_id,
         amount,
@@ -68,7 +70,7 @@ async def transfer(sender_id: int, receiver_id: int, amount: int):
         amount,
         MAX_BALANCE,
     )
-    sender_new = sender_bal - amount
+    sender_new = max(sender_bal - amount, 0)
     return True, "", sender_new, receiver_bal
 
 
