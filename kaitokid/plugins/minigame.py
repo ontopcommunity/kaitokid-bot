@@ -219,7 +219,7 @@ async def _play_tx(message: Message, uid: int, name: str, choice: str, amount: i
         )
         return
     bal, refilled = await _ensure_playable(uid)
-    if amount > bal:
+    if not _is_owner(uid) and amount > bal:
         await message.reply_text(
             f"Không đủ số dư! Bạn có {_fmt_bal(uid, bal)}, cược tối đa {_fmt_bal(uid, bal)}.",
             quote=True,
@@ -467,7 +467,7 @@ async def bc_callback(client, query: CallbackQuery):
         if chip <= 0:
             await query.answer("Chọn mức cược trước đã!", show_alert=True)
             return
-        if chip > bal:
+        if not _is_owner(uid) and chip > bal:
             await query.answer(
                 f"Không đủ số dư! Bạn còn {_fmt_bal(uid, bal)}.", show_alert=True
             )
@@ -1009,12 +1009,14 @@ async def gift_cmd(client, message: Message):
     if target_id is None:
         await message.reply_text("Không xác định được người nhận.", quote=True)
         return
-    bal = await game_db.get_balance(uid)
+    bal, _ = await _ensure_playable(uid)
     amount = _parse_amount(amount_txt, bal)
     if amount is None:
         await message.reply_text("Số tiền tặng không hợp lệ.", quote=True)
         return
-    ok, reason, sender_new, receiver_new = await game_db.transfer(uid, target_id, amount)
+    ok, reason, sender_new, receiver_new = await game_db.transfer(
+        uid, target_id, amount, is_owner=_is_owner(uid)
+    )
     if not ok:
         await message.reply_text(f"❌ {reason} Số dư của bạn: {_fmt_bal(uid, bal)}.", quote=True)
         return
