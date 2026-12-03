@@ -257,6 +257,91 @@ def _ytdlp_download(url, outtmpl, audio_only=False):
         return path, info
 
 
+def _parse_m3u8(text):
+    """Parse playlist HLS -> (init_url, [(duration, url), ...])."""
+    init_url = None
+    segments = []
+    lines = text.splitlines()
+    cur_dur = 0.0
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("#EXT-X-MAP:"):
+            m = re.search(r'URI="([^"]+)"', line)
+            if m:
+                init_url = m.group(1)
+        elif line.startswith("#EXTINF:"):
+            try:
+                cur_dur = float(line.split(":", 1)[1].split(",", 1)[0])
+            except Exception:
+                cur_dur = 0.0
+        elif line.startswith("#"):
+            continue
+        elif line.startswith("http"):
+            segments.append((cur_dur, line))
+            cur_dur = 0.0
+    return init_url, segments
+
+
+async def _download_hls_part(session, init_url, segments, dest: Path, timeout=600):
+    """Tai init + 1 doan segment lien tiep, ghep thanh file .m4a hoan chinh
+    (fMP4: init chua moov, moi segment chua moof+mdat -> ghep truc tiep
+    duoc, khong can ffmpeg). Tra ve (size_bytes, duration_sec)."""
+    total_dur = 0.0
+    size = 0
+    with open(dest, "wb") as f:
+        if init_url:
+            async with session.get(
+                init_url, headers=UA, timeout=aiohttp.ClientTimeout(total=60)
+            ) as resp:
+                if resp.status >= 400:
+                    raise RuntimeError(f"Tải init HLS lỗi {resp.status}")
+                async for chunk in resp.content.iter_chunked(512 * 1024):
+                    f.write(chunk)
+                    size += len(chunk)
+        for dur, seg_url in segments:
+            async with session.get(
+                seg_url, headers=UA, timeout=aiohttp.ClientTimeout(total=120)
+            ) as resp:
+                if resp.status >= 400:
+                    raise RuntimeError(f"Tải segment HLS lỗi {resp.status}")
+                async for chunk in resp.content.iter_chunked(512 * 1024):
+                    f.write(chunk)
+                    size += len(chunk)
+                    if size > MAX_FILE_SIZE:
+                        raise RuntimeError("Phần audio quá lớn (>48MB)")
+            total_dur += dur
+    return size, total_dur
+
+
+def _sc_hls_url_from_ytdlp(url):
+    """Lay URL playlist HLS (.m3u8) cua track SoundCloud qua yt-dlp
+    (chi lay info, khong tai). Tra ve (m3u8_url, duration_sec, abr_kbps, info)."""
+    import yt_dlp
+
+    with yt_dlp.YoutubeDL(
+        {
+            "quiet": True,
+            "no_warnings": True,
+            "noplaylist": True,
+            "skip_download": True,
+            "nocheckcertificate": True,
+        }
+    ) as ydl:
+        info = ydl.extract_info(url, download=False)
+    m3u8_url = None
+    abr = 0
+    for fmt in info.get("formats") or []:
+        u = fmt.get("url") or ""
+        proto = fmt.get("protocol") or ""
+        if "m3u8" in proto or u.endswith(".m3u8"):
+            m3u8_url = u
+            abr = int(fmt.get("abr") or 0)
+            break
+    return m3u8_url, int(info.get("duration") or 0), abr, info
+
+
 # ---------------------------------------------------------------- SoundCloud
 
 async def _handle_soundcloud(msg: Message, url: str):
@@ -301,6 +386,130 @@ async def _handle_soundcloud(msg: Message, url: str):
             r"[^A-Za-z0-9_-]+", "_", f"{author or 'sc'}-{title or 'track'}"
         )[:60]
         outtmpl = str(tmp / f"sc_{safe}.%(ext)s")
+
+        # --- Track dai: tach thanh nhieu phan (vuot 50MB cua Telegram) ---
+        # Uoc tinh dung luong (bao thu 128kbps). Track ~80 phut o 96k
+        # ~56MB -> Telegram khong nhan file >50MB, phai tach thanh
+        # nhieu phan, moi phan <= ~40MB, gui lan luot.
+        m3u8_url = (data or {}).get("direct_stream_url")
+        sc_info = None
+        if not data:
+            try:
+                m3u8_url, _dur, _abr, sc_info = await asyncio.to_thread(
+                    _sc_hls_url_from_ytdlp, url
+                )
+                if _dur:
+                    duration_sec = _dur
+                if sc_info:
+                    title = sc_info.get("title") or "Untitled"
+                    author = sc_info.get("uploader") or sc_info.get("artist") or "Unknown artist"
+                    duration = _fmt_duration(sc_info.get("duration") or 0)
+                    duration_sec = int(sc_info.get("duration") or 0)
+                    permalink = sc_info.get("webpage_url") or url
+                    thumb = sc_info.get("thumbnail") or ""
+            except Exception as e:
+                LOGGER.warning("yt-dlp info SoundCloud fail: %s", e)
+                sc_info = None
+        need_split = bool(duration_sec) and duration_sec * 16000 > 45 * 1024 * 1024
+        if need_split and m3u8_url:
+            try:
+                await status.edit_text(
+                    f"🎵 Bài này dài {duration}, file quá lớn nên bot tách thành nhiều phần để gửi..."
+                )
+            except Exception:
+                pass
+            split_ok = False
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.get(
+                        m3u8_url, headers=UA, timeout=aiohttp.ClientTimeout(total=60)
+                    ) as resp:
+                        if resp.status >= 400:
+                            raise RuntimeError(f"Lấy playlist HLS lỗi {resp.status}")
+                        playlist = await resp.text()
+                init_url, segments = _parse_m3u8(playlist)
+                if not segments:
+                    raise RuntimeError("Playlist HLS không có segment")
+                # Chia segment thanh nhieu phan, moi phan toi da ~40MB
+                # (uoc tinh theo thoi luong: 40MB / 16KB/s ~ 2500 giay).
+                part_max_sec = 2500
+                parts = []
+                cur, cur_dur = [], 0.0
+                for dur, seg_url in segments:
+                    if cur and cur_dur + dur > part_max_sec:
+                        parts.append(cur)
+                        cur, cur_dur = [], 0.0
+                    cur.append((dur, seg_url))
+                    cur_dur += dur
+                if cur:
+                    parts.append(cur)
+                # Thumbnail (dung chung cho cac phan).
+                thumb_path = None
+                if thumb:
+                    try:
+                        thumb_path = tmp / f"sc_{safe}_thumb.jpg"
+                        async with aiohttp.ClientSession() as session:
+                            await _download_file(session, thumb, thumb_path)
+                    except Exception:
+                        thumb_path = None
+                try:
+                    await status.delete()
+                except Exception:
+                    pass
+                sent = 0
+                for pi, part_segs in enumerate(parts):
+                    part_path = tmp / f"sc_{safe}_p{pi + 1}.m4a"
+                    try:
+                        async with aiohttp.ClientSession() as session:
+                            _sz, part_dur = await _download_hls_part(
+                                session, init_url, part_segs, part_path
+                            )
+                    except Exception as e:
+                        LOGGER.warning("SoundCloud HLS part %s fail: %s", pi + 1, e)
+                        continue
+                    if not part_path.exists() or part_path.stat().st_size == 0:
+                        continue
+                    part_caption = (
+                        "<blockquote expandable>"
+                        f"🎵 <b>{_esc(title)}</b> (Phần {pi + 1}/{len(parts)})\n"
+                        f"👤 Tác giả: {_esc(author)}\n"
+                        + (f"⏱ Thời lượng phần này: {_fmt_duration(part_dur)}\n" if part_dur else "")
+                        + (f"⏱ Tổng thời lượng: {duration}\n" if duration else "")
+                        + f"🔗 Link: {_esc(permalink)}\n"
+                        + "📥 Nguồn: SoundCloud"
+                        + "</blockquote>"
+                    )
+                    pstatus = await msg.reply_text(
+                        f"📤 Đang tải lên phần {pi + 1}/{len(parts)}...", quote=True
+                    )
+                    try:
+                        await send_with_progress(
+                            pstatus,
+                            lambda p, pp=part_path, cap=part_caption, pd=part_dur, idx=pi: msg.reply_audio(
+                                audio=str(pp),
+                                caption=cap,
+                                parse_mode=enums.ParseMode.HTML,
+                                title=f"{title} (Phần {idx + 1}/{len(parts)})",
+                                performer=author,
+                                duration=int(pd) or None,
+                                thumb=str(thumb_path) if thumb_path else None,
+                                reply_markup=_open_link_kb(permalink),
+                                quote=True,
+                                progress=p,
+                            ),
+                            label=f"Đang tải phần {pi + 1}/{len(parts)} lên",
+                        )
+                        sent += 1
+                    except Exception as e:
+                        LOGGER.warning("SoundCloud send part %s fail: %s", pi + 1, e)
+                if sent:
+                    split_ok = True
+            except Exception as e:
+                LOGGER.warning("SoundCloud HLS split fail: %s", e)
+            if split_ok:
+                return
+            # Tach that bai -> roi xuong duong tai nguyen file (code duoi).
+
         info = None
         try:
             audio_path, info = await asyncio.to_thread(
@@ -318,7 +527,7 @@ async def _handle_soundcloud(msg: Message, url: str):
             duration_sec = int(info.get("duration") or 0)
             permalink = info.get("webpage_url") or url
             thumb = info.get("thumbnail") or ""
-        if not data and not info:
+        if not data and not info and not sc_info:
             await status.edit_text(
                 "❌ Không lấy được bài này. Kiểm tra lại link SoundCloud nhé."
             )
