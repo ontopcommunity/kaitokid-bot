@@ -2,11 +2,39 @@ from datetime import datetime, timedelta
 from re import findall
 from re import sub as re_sub
 from string import ascii_lowercase
+from zoneinfo import ZoneInfo
 
 from pyrogram import enums
 from pyrogram.types import Message
 
 from kaitokid import app
+from kaitokid.vars import SUDO, TZ
+
+# Giới hạn lượt dùng lệnh mỗi ngày (tính theo từng lệnh, theo giờ VN).
+# Chủ bot (SUDO) không giới hạn; người khác tối đa 10 lượt/ngày/lệnh.
+DAILY_LIMIT = 10
+
+
+def rate_day():
+    """Ngày hiện tại theo múi giờ của bot (mặc định giờ VN)."""
+    return datetime.now(ZoneInfo(TZ)).date()
+
+
+async def is_daily_unlimited(ctx, user_id: int) -> bool:
+    """Admin không giới hạn lượt dùng/ngày: chủ bot (SUDO), admin nhóm,
+    và acc dùng kênh để nhắn (ID âm — đăng bằng kênh là đã có quyền admin
+    kênh đó nên cũng được miễn)."""
+    if user_id in SUDO:
+        return True
+    if user_id < 0:
+        # Kênh: không xác định được user đứng sau, mà đăng bằng kênh
+        # thì đã là admin kênh — miễn giới hạn.
+        return True
+    try:
+        member = await ctx.chat.get_member(user_id)
+        return member.status.value in ("administrator", "creator")
+    except Exception:
+        return False
 
 
 def get_sender(message):
