@@ -7,8 +7,13 @@ from pyrogram.types import Message
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.helper import use_chat_lang
+from kaitokid.helper.functions import (
+    DAILY_LIMIT,
+    is_daily_unlimited,
+    rate_day,
+)
 from kaitokid.vars import COMMAND_HANDLER
-from database.funny_db import can_use_command, update_user_command_usage
+from database.funny_db import get_daily_usage_count, increment_daily_usage
 
 # Định nghĩa các câu đạo lý
 DAO_LY_LIST = [
@@ -209,7 +214,7 @@ DAO_LY_LIST = [
 LOGGER = getLogger("KaitoKid")
 
 __MODULE__ = "DaoLy"
-__HELP__ = "<blockquote>/daoly - Gửi một câu đạo lý ngẫu nhiên. (Chỉ dùng được 1 lần/ngày)</blockquote>"
+__HELP__ = "<blockquote>/daoly - Gửi một câu đạo lý ngẫu nhiên. (Tối đa 10 lần/ngày)</blockquote>"
 
 @app.on_message(filters.command(["daoly"], COMMAND_HANDLER))
 @capture_err
@@ -217,7 +222,8 @@ __HELP__ = "<blockquote>/daoly - Gửi một câu đạo lý ngẫu nhiên. (Ch�
 async def daoly(_, ctx: Message, strings):
     """
     Gửi một câu đạo lý ngẫu nhiên được bọc trong thẻ blockquote,
-    có giới hạn sử dụng 1 lần/ngày cho mỗi người dùng,
+    có giới hạn sử dụng 10 lần/ngày cho mỗi người dùng
+    (admin/chủ bot không giới hạn),
     và nhắc đến người dùng trong câu trả lời.
     """
     # Gửi một tin nhắn tạm thời để thông báo đang xử lý
@@ -236,11 +242,16 @@ async def daoly(_, ctx: Message, strings):
         command = "daoly" # Tên lệnh để theo dõi việc sử dụng trong cơ sở dữ liệu
 
         # Kiểm tra xem người dùng có được phép sử dụng lệnh hôm nay không
-        if not await can_use_command(chat_id, sender_id, command):
-            await msg.edit_msg(
-                f"🚫 Bạn đã sử dụng lệnh /{command} hôm nay. Hãy thử lại vào ngày mai! 😊"
+        # (admin/chủ bot vô hạn; người khác tối đa 10 lượt/ngày).
+        if not await is_daily_unlimited(ctx, sender_id):
+            used = await get_daily_usage_count(
+                chat_id, sender_id, command, rate_day()
             )
-            return
+            if used >= DAILY_LIMIT:
+                await msg.edit_msg(
+                    f"🚫 Bạn đã dùng hết {DAILY_LIMIT} lượt lệnh /{command} hôm nay. Hãy thử lại vào ngày mai! 😊"
+                )
+                return
 
         # Nếu người dùng được phép, tiến hành lấy và gửi câu đạo lý
         random_daoly = random.choice(DAO_LY_LIST)
@@ -256,7 +267,9 @@ async def daoly(_, ctx: Message, strings):
         await ctx.reply_msg(response_text, quote=True)
         
         # Cập nhật trạng thái sử dụng lệnh của người dùng trong cơ sở dữ liệu
-        await update_user_command_usage(chat_id, sender_id, command)
+        # (admin không tính lượt).
+        if not await is_daily_unlimited(ctx, sender_id):
+            await increment_daily_usage(chat_id, sender_id, command, rate_day())
         
         # Xóa tin nhắn tạm thời "Đang xử lý..." sau khi gửi thành công
         await msg.delete()
