@@ -33,7 +33,7 @@ def convert_number_to_text(number, currency):
 async def currency(_, ctx: Message):
     if CURRENCY_API is None:
         return await ctx.reply_msg(
-            "<code>Oops!!get the API from</code> <a href='https://app.exchangerate-api.com/sign-up'>HERE</a> <code>& add it to config vars</code> (<code>CURRENCY_API</code>)",
+            bq("<code>Oops!!get the API from</code> <a href='https://app.exchangerate-api.com/sign-up'>HERE</a> <code>& add it to config vars</code> (<code>CURRENCY_API</code>)"),
             disable_web_page_preview=True,
         )
     if len(ctx.text.split()) != 4:
@@ -60,7 +60,7 @@ async def currency(_, ctx: Message):
                 base_code = data["base_code"]
                 last_update = data["time_last_update_utc"]
             except KeyError:
-                return await ctx.reply_msg("<code>Chuyển đổi tiền tệ không thành công, có thể bạn cung cấp sai định dạng tiền tệ hoặc lỗi api!</i>")
+                return await ctx.reply_msg(bq("<code>Chuyển đổi tiền tệ không thành công, có thể bạn cung cấp sai định dạng tiền tệ hoặc lỗi api!</i>"))
             
             amount_text = convert_number_to_text(amount, base_code)
             conversion_result_text = convert_number_to_text(conversion_result, target_code)
@@ -79,5 +79,5 @@ async def currency(_, ctx: Message):
             )
     else:
         await ctx.reply_msg(
-            "<code>Đây có vẻ là một loại tiền tệ của người ngoài hành tinh mà tôi không thể chuyển đổi ngay bây giờ.. (⊙_⊙;)</code>"
+            bq("<code>Đây có vẻ là một loại tiền tệ của người ngoài hành tinh mà tôi không thể chuyển đổi ngay bây giờ.. (⊙_⊙;)</code>")
         )

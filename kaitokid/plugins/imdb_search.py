@@ -45,7 +45,7 @@ LOGGER = getLogger("KaitoKid")
 async def imdb_choose(_, ctx: Message):
     if len(ctx.command) == 1:
         return await ctx.reply_msg(
-            f"ℹ Vui lòng thêm truy vấn sau CMD!\nVD: <code>/{ctx.command[0]} Jurassic World</code>",
+            bq(f"ℹ Vui lòng thêm truy vấn sau CMD!\nVD: <code>/{ctx.command[0]} Jurassic World</code>"),
             del_in=7,
         )
     # Người gửi có thể là acc thường, bot hoặc kênh.

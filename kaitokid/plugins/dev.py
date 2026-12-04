@@ -121,7 +121,7 @@ async def pre_checkout_query_handler(_: Client, query: PreCheckoutQuery):
 async def successful_payment_handler(_: Client, message: Message):
     if message.successful_payment:
         await message.reply(
-            f"Cảm ơn vì đã ủng hộ <b>{message.successful_payment.total_amount} {message.successful_payment.currency}</b>! Your transaction ID is : <code>{message.successful_payment.telegram_payment_charge_id}</code>"
+            bq(f"Cảm ơn vì đã ủng hộ <b>{message.successful_payment.total_amount} {message.successful_payment.currency}</b>! Your transaction ID is : <code>{message.successful_payment.telegram_payment_charge_id}</code>")
         )
 
 
@@ -526,7 +526,7 @@ _PRIV_LABELS_CHANNEL = [
 async def group_info(_, message: Message):
     if len(message.command) < 2:
         return await message.reply(
-            "Dùng: <code>/group {id nhóm hoặc @username}</code>"
+            bq("Dùng: <code>/group {id nhóm hoặc @username}</code>")
         )
     target = message.command[1]
     try:

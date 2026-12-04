@@ -201,7 +201,7 @@ async def readqr(c, m):
     if res := r.json()[0]["symbol"][0]["data"] is None:
         return await m.reply_msg(bq(res))
     await m.reply_msg(
-        f"<b>QR Code Reader by @{c.me.username}:</b> <code>{r.json()[0]['symbol'][0]['data']}</code>",
+        bq(f"<b>QR Code Reader by @{c.me.username}:</b> <code>{r.json()[0]['symbol'][0]['data']}</code>"),
         quote=True,
     )
 
@@ -232,7 +232,7 @@ async def translate(_, message):
     else:
         if len(message.command) < 3:
             return await message.reply_msg(
-                "Cung cấp mã ngôn ngữ hợp lệ.\n[Xem các tùy chọn](https://tgraph.yasirweb.eu.org/Lang-Codes-11-08).\n<b>Sử dụng:</b> <code>/tr vi</code>",
+                bq("Cung cấp mã ngôn ngữ hợp lệ.\n[Xem các tùy chọn](https://tgraph.yasirweb.eu.org/Lang-Codes-11-08).\n<b>Sử dụng:</b> <code>/tr vi</code>"),
             )
         target_lang = message.text.split(None, 2)[1]
         text = message.text.split(None, 2)[2]
@@ -249,7 +249,7 @@ async def translate(_, message):
             bq(f"<b>Bản dịch của bạn được dán vào Rentry vì có văn bản dài:</b>\n{url}")
         )
     except Exception as err:
-        await msg.edit_msg(f"Oppss, Lỗi: <code>{str(err)}</code>")
+        await msg.edit_msg(bq(f"Oppss, Lỗi: <code>{str(err)}</code>"))
 
 
 @app.on_message(filters.command(["tts"], COMMAND_HANDLER))
@@ -305,7 +305,7 @@ async def showid(_, message):
             username = None
             dc_id = ""
         await message.reply_text(
-            f"<b>➲ Họ:</b> {first}\n<b>➲ Tên:</b> {last}\n<b>➲ Tên người dùng:</b> {username}\n<b>➲ Telegram ID:</b> <code>{user_id}</code>\n<b>➲ TT Dữ liệu:</b> <code>{dc_id}</code>",
+            bq(f"<b>➲ Họ:</b> {first}\n<b>➲ Tên:</b> {last}\n<b>➲ Tên người dùng:</b> {username}\n<b>➲ Telegram ID:</b> <code>{user_id}</code>\n<b>➲ TT Dữ liệu:</b> <code>{dc_id}</code>"),
             quote=True,
         )
 

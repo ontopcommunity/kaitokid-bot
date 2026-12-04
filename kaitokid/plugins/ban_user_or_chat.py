@@ -132,7 +132,7 @@ async def grp_bd(self: Client, ctx: Message, strings):
         vazha = await db.get_chat(ctx.chat.id)
         try:
             k = await ctx.reply_msg(
-                f"KHÔNG ĐƯỢC PHÉP TRÒ CHUYỆN 🐞\n\nChủ sở hữu của tôi đã hạn chế tôi làm việc ở đây!\nLý do : <code>{vazha['reason']}</code>.",
+                bq(f"KHÔNG ĐƯỢC PHÉP TRÒ CHUYỆN 🐞\n\nChủ sở hữu của tôi đã hạn chế tôi làm việc ở đây!\nLý do : <code>{vazha['reason']}</code>."),
                 reply_markup=reply_markup,
             )
             await k.pin()
@@ -232,7 +232,7 @@ async def disable_chat(bot, message):
         return await message.reply(bq("Không Tìm Thấy Cuộc Trò Chuyện Trong DB"))
     if cha_t["is_disabled"]:
         return await message.reply(
-            f"Cuộc trò chuyện này đã bị vô hiệu hóa rồi:\nLý do-<code> {cha_t['reason']} </code>"
+            bq(f"Cuộc trò chuyện này đã bị vô hiệu hóa rồi:\nLý do-<code> {cha_t['reason']} </code>")
         )
     await db.disable_chat(chat_, reason)
     await message.reply(bq("Trò chuyện bị vô hiệu hóa thành công"))
@@ -243,7 +243,7 @@ async def disable_chat(bot, message):
         reply_markup = InlineKeyboardMarkup(buttons)
         await bot.send_message(
             chat_id=chat_,
-            text=f"<b>Xin chào các bạn, \nChủ sở hữu của tôi đã bảo tôi rời khỏi nhóm nên tôi đi! Nếu bạn muốn thêm tôi một lần nữa hãy liên hệ với Chủ sở hữu của tôi.</b> \nLý do : <code>{reason}</code>",
+            text=bq(f"<b>Xin chào các bạn, \nChủ sở hữu của tôi đã bảo tôi rời khỏi nhóm nên tôi đi! Nếu bạn muốn thêm tôi một lần nữa hãy liên hệ với Chủ sở hữu của tôi.</b> \nLý do : <code>{reason}</code>"),
             reply_markup=reply_markup,
         )
         await bot.leave_chat(chat_)

@@ -39,10 +39,12 @@ async def ping(_, ctx: Message):
     
     # Update message with ping results
     await rm.edit_msg(
-        f"<b>KaitoKid {kaitokid_version} bởi @ontopdz2k9 dựa trên Pyrogram {pyrover}.</b>\n\n"
-        f"<b>Thời gian phản hồi:</b> <code>{time_taken_s} ms</code>\n"
-        f"<b>Thời gian Uptime:</b> <code>{currentTime}</code>\n"
-        f"<b>Mọi thắc mắc và hợp tác vui lòng liên hệ tác giả</b>",
+        bq(
+            f"<b>KaitoKid {kaitokid_version} bởi @ontopdz2k9 dựa trên Pyrogram {pyrover}.</b>\n\n"
+            f"<b>Thời gian phản hồi:</b> <code>{time_taken_s} ms</code>\n"
+            f"<b>Thời gian Uptime:</b> <code>{currentTime}</code>\n"
+            f"<b>Mọi thắc mắc và hợp tác vui lòng liên hệ tác giả</b>"
+        ),
         reply_markup=contact_button
     )
 

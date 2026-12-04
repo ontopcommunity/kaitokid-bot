@@ -270,7 +270,7 @@ async def tx_cmd(client, message: Message):
         choice = args[0].lower()
         if choice not in ("tai", "xiu", "tài", "xỉu"):
             await message.reply_text(
-                "Cửa cược phải là <b>tài</b> hoặc <b>xỉu</b>. Ví dụ: <code>/tx tài 100</code>",
+                bq("Cửa cược phải là <b>tài</b> hoặc <b>xỉu</b>. Ví dụ: <code>/tx tài 100</code>"),
                 quote=True,
             )
             return
@@ -999,9 +999,11 @@ async def gift_cmd(client, message: Message):
         amount_txt = args[1]
     else:
         await message.reply_text(
-            "Dùng: <code>/gift @username số_tiền</code> hoặc "
-            "<code>/gift 123456789 số_tiền</code> (reply tin người nhận + "
+            bq(
+                "Dùng: <code>/gift @username số_tiền</code> hoặc "
+                "<code>/gift 123456789 số_tiền</code> (reply tin người nhận + "
             "<code>/gift số_tiền</code> cũng được).",
+            ),
             quote=True,
         )
         return

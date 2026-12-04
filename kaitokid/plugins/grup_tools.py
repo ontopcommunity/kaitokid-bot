@@ -119,7 +119,7 @@ async def member_has_joined_or_left(c: Client, member: ChatMemberUpdated, string
                     await c.ban_chat_member(member.chat.id, member.old_chat_member.user.id)
                     await c.send_message(
                         member.chat.id,
-                        f"Người dùng <a href='tg://user?id={member.old_chat_member.user.id}'>{member.old_chat_member.user.first_name}</a> (ID: <code>{member.old_chat_member.user.id}</code>) đã bị cấm vì tự ý rời nhóm.",
+                        bq(f"Người dùng <a href='tg://user?id={member.old_chat_member.user.id}'>{member.old_chat_member.user.first_name}</a> (ID: <code>{member.old_chat_member.user.id}</code>) đã bị cấm vì tự ý rời nhóm."),
                         parse_mode=enums.ParseMode.HTML
                     )
                 except Exception as e:
