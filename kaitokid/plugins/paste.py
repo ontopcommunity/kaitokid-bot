@@ -11,6 +11,7 @@ from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from kaitokid import app
 from kaitokid.helper import fetch, post_to_telegraph, rentry
 from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -69,7 +70,7 @@ async def telegraph_paste(_, message):
     reply = message.reply_to_message
     if not reply and len(message.command) < 2:
         return await message.reply_msg(
-            f"**Trả lời một tin nhắn với /{message.command[0]} hoặc với lệnh**",
+            bq(f"**Trả lời một tin nhắn với /{message.command[0]} hoặc với lệnh**"),
             del_in=6,
         )
 
@@ -81,7 +82,7 @@ async def telegraph_paste(_, message):
     else:
         uname = message.sender_chat.title
     
-    msg = await message.reply_msg("`Đang dán vào Telegraph...`")
+    msg = await message.reply_msg(bq("`Đang dán vào Telegraph...`"))
 
     # Xử lý trường hợp tin nhắn trả lời có văn bản
     if reply.text:
@@ -96,15 +97,15 @@ async def telegraph_paste(_, message):
         title = "KaitoKid"
         data = message.text.split(None, 1)[1]
     else:
-        return await msg.edit_msg("**Chỉ có văn bản hoặc mô tả ảnh/video mới được hỗ trợ.**")
+        return await msg.edit_msg(bq("**Chỉ có văn bản hoặc mô tả ảnh/video mới được hỗ trợ.**"))
 
     try:
         url = await post_to_telegraph(False, title, data)
     except Exception as e:
-        return await msg.edit_msg(f"ERROR: {e}")
+        return await msg.edit_msg(bq(f"ERROR: {e}"))
 
     if not url:
-        return await msg.edit_msg("Văn bản quá ngắn hoặc gặp vấn đề với việc tải lên")
+        return await msg.edit_msg(bq("Văn bản quá ngắn hoặc gặp vấn đề với việc tải lên"))
 
     button = [
         [InlineKeyboardButton("Mở liên kết", url=url)],
@@ -116,7 +117,7 @@ async def telegraph_paste(_, message):
     ]
 
     pasted = f"**Dán thành công dữ liệu của bạn lên Telegraph<a href='{url}'>.</a>\n\nPaste by {uname}**"
-    await msg.edit_msg(pasted, reply_markup=InlineKeyboardMarkup(button))
+    await msg.edit_msg(bq(pasted), reply_markup=InlineKeyboardMarkup(button))
 
 
 # Default Paste to Wastebin using Deta
@@ -126,19 +127,19 @@ async def wastepaste(_, message):
     target = str(message.command[0]).split("@", maxsplit=1)[0]
     if not reply and len(message.command) < 2:
         return await message.reply_msg(
-            f"**Trả lời một tin nhắn với /{target} hoặc với lệnh**", del_in=6
+            bq(f"**Trả lời một tin nhắn với /{target} hoặc với lệnh**"), del_in=6
         )
 
-    msg = await message.reply_msg("`Đang dán vào YasirBin...`")
+    msg = await message.reply_msg(bq("`Đang dán vào YasirBin...`"))
     data = ""
     limit = 1024 * 1024
     if reply and reply.document:
         if reply.document.file_size > limit:
             return await msg.edit_msg(
-                f"**Bạn chỉ có thẻ dán tệp nhỏ hơn {humanbytes(limit)}.**"
+                bq(f"**Bạn chỉ có thẻ dán tệp nhỏ hơn {humanbytes(limit)}.**")
             )
         if not pattern.search(reply.document.mime_type):
-            return await msg.edit_msg("**Chỉ có văn bản được hỗ trợ.**")
+            return await msg.edit_msg(bq("**Chỉ có văn bản được hỗ trợ.**"))
         file = await reply.download()
         try:
             with open(file, "r") as text:
@@ -149,7 +150,7 @@ async def wastepaste(_, message):
                 remove(file)
             except:
                 pass
-            return await msg.edit_msg("`Tệp không hỗ trợ !`")
+            return await msg.edit_msg(bq("`Tệp không hỗ trợ !`"))
     elif reply and (reply.text or reply.caption):
         data = reply.text or reply.caption
     elif not reply and len(message.command) >= 2:
@@ -176,10 +177,10 @@ async def wastepaste(_, message):
         )
         url = f"https://paste.yasir.eu.org/{response.json()['id']}"
     except Exception as e:
-        return await msg.edit_msg(f"ERROR: {e}")
+        return await msg.edit_msg(bq(f"ERROR: {e}"))
 
     if not url:
-        return await msg.edit_msg("Văn Bản Quá Ngắn Hoặc Các Vấn Đề Về Tệp")
+        return await msg.edit_msg(bq("Văn Bản Quá Ngắn Hoặc Các Vấn Đề Về Tệp"))
     button = [
         [InlineKeyboardButton("Mở liên kết", url=url)],
         [
@@ -190,7 +191,7 @@ async def wastepaste(_, message):
     ]
 
     pasted = f"**Dán thành công dữ liệu của bạn đến YasirBin<a href='{url}'>.</a>\n\nPaste by {uname}**"
-    await msg.edit_msg(pasted, reply_markup=InlineKeyboardMarkup(button))
+    await msg.edit_msg(bq(pasted), reply_markup=InlineKeyboardMarkup(button))
 
 
 
@@ -201,10 +202,10 @@ async def spacebinn(_, message):
     target = str(message.command[0]).split("@", maxsplit=1)[0]
     if not reply and len(message.command) < 2:
         return await message.reply_msg(
-            f"**Trả lời một tin nhắn với /{target} hoặc với lệnh**", del_in=6
+            bq(f"**Trả lời một tin nhắn với /{target} hoặc với lệnh**"), del_in=6
         )
 
-    msg = await message.reply_msg("`Đang dán vào Spacebin...`")
+    msg = await message.reply_msg(bq("`Đang dán vào Spacebin...`"))
     data = ""
     
     # Xử lý văn bản từ tin nhắn trả lời
@@ -217,7 +218,7 @@ async def spacebinn(_, message):
     elif not reply and len(message.command) >= 2:
         data = message.text.split(None, 1)[1]
     else:
-        return await msg.edit_msg("**Chỉ có văn bản hoặc mô tả ảnh/video mới được hỗ trợ.**")
+        return await msg.edit_msg(bq("**Chỉ có văn bản hoặc mô tả ảnh/video mới được hỗ trợ.**"))
 
     if message.from_user:
         if message.from_user.username:
@@ -233,10 +234,10 @@ async def spacebinn(_, message):
         response = response.json()
         url = "https://spaceb.in/" + response["payload"]["id"]
     except Exception as e:
-        return await msg.edit_msg(f"ERROR: {e}")
+        return await msg.edit_msg(bq(f"ERROR: {e}"))
 
     if not url:
-        return await msg.edit_msg("Văn bản quá ngắn hoặc gặp vấn đề với việc tải lên")
+        return await msg.edit_msg(bq("Văn bản quá ngắn hoặc gặp vấn đề với việc tải lên"))
 
     button = [
         [InlineKeyboardButton("Mở liên kết", url=url)],
@@ -248,7 +249,7 @@ async def spacebinn(_, message):
     ]
 
     pasted = f"**Dán thành công dữ liệu của bạn đến Spacebin<a href='{url}'>.</a>\n\nPaste by {uname}**"
-    await msg.edit_msg(pasted, reply_markup=InlineKeyboardMarkup(button))
+    await msg.edit_msg(bq(pasted), reply_markup=InlineKeyboardMarkup(button))
 
 
 # Rentry paste
@@ -258,10 +259,10 @@ async def rentrypaste(_, message):
     target = str(message.command[0]).split("@", maxsplit=1)[0]
     if not reply and len(message.command) < 2:
         return await message.reply_msg(
-            f"**Trả lời một tin nhắn với /{target} hoặc với lệnh**", del_in=6
+            bq(f"**Trả lời một tin nhắn với /{target} hoặc với lệnh**"), del_in=6
         )
 
-    msg = await message.reply_msg("`Đang dán vào Rentry...`")
+    msg = await message.reply_msg(bq("`Đang dán vào Rentry...`"))
     data = ""
     
     # Xử lý văn bản từ tin nhắn trả lời
@@ -274,7 +275,7 @@ async def rentrypaste(_, message):
     elif not reply and len(message.command) >= 2:
         data = message.text.split(None, 1)[1]
     else:
-        return await msg.edit_msg("**Chỉ có văn bản hoặc mô tả ảnh/video mới được hỗ trợ.**")
+        return await msg.edit_msg(bq("**Chỉ có văn bản hoặc mô tả ảnh/video mới được hỗ trợ.**"))
 
     if message.from_user:
         if message.from_user.username:
@@ -287,10 +288,10 @@ async def rentrypaste(_, message):
     try:
         url = await rentry(data)
     except Exception as e:
-        return await msg.edit_msg(f"`{e}`")
+        return await msg.edit_msg(bq(f"`{e}`"))
 
     if not url:
-        return await msg.edit_msg("Văn bản quá ngắn hoặc gặp vấn đề với việc tải lên")
+        return await msg.edit_msg(bq("Văn bản quá ngắn hoặc gặp vấn đề với việc tải lên"))
 
     button = [
         [InlineKeyboardButton("Mở liên kết", url=url)],
@@ -302,4 +303,4 @@ async def rentrypaste(_, message):
     ]
 
     pasted = f"**Dán thành công dữ liệu của bạn đến Rentry<a href='{url}'>.</a>\n\nPaste by {uname}**"
-    await msg.edit_msg(pasted, reply_markup=InlineKeyboardMarkup(button))
+    await msg.edit_msg(bq(pasted), reply_markup=InlineKeyboardMarkup(button))

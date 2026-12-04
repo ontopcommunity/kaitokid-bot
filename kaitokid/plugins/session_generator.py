@@ -26,6 +26,7 @@ from telethon.sessions import StringSession
 
 from kaitokid import app
 from kaitokid.vars import API_HASH, API_ID, COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -54,7 +55,7 @@ gen_button = [
 async def is_batal(msg):
     if msg.text in ("/cancel", "!cancel", ".cancel"):
         await msg.reply(
-            "**» Cancelled the ongoing string session generation process !**",
+            bq("**» Cancelled the ongoing string session generation process !**"),
             quote=True,
             reply_markup=InlineKeyboardMarkup(gen_button),
         )
@@ -63,7 +64,7 @@ async def is_batal(msg):
         return False
     elif msg.text.startswith(tuple(COMMAND_HANDLER)):  # Bot Commands
         await msg.reply(
-            "**» Cancelled the ongoing string session generation process !**",
+            bq("**» Cancelled the ongoing string session generation process !**"),
             quote=True,
         )
         return True
@@ -79,7 +80,7 @@ async def callbackgenstring(bot, callback_query):
     if query == "genstring":
         await callback_query.answer()
         await callback_query.message.reply(
-            ask_ques, reply_markup=InlineKeyboardMarkup(buttons_ques)
+            bq(ask_ques), reply_markup=InlineKeyboardMarkup(buttons_ques)
         )
     elif query.startswith("pyrogram") or query.startswith("telethon"):
         try:
@@ -107,21 +108,21 @@ async def callbackgenstring(bot, callback_query):
                 "doesn't contain any sensitive data "
                 "because this error is **not logged by bot.** !"
             )
-            await callback_query.message.reply(ERROR_MESSAGE.format(str(e)))
+            await callback_query.message.reply(bq(ERROR_MESSAGE.format(str(e))))
 
 
 @app.on_message(
     filters.private & ~filters.forwarded & filters.command("genstring", COMMAND_HANDLER)
 )
 async def genstringg(_, msg):
-    await msg.reply(ask_ques, reply_markup=InlineKeyboardMarkup(buttons_ques))
+    await msg.reply(bq(ask_ques), reply_markup=InlineKeyboardMarkup(buttons_ques))
 
 
 async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
     ty = "Telethon" if telethon else "Pyrogram"
     if is_bot:
         ty += " Bot"
-    await msg.reply(f"» Trying to start **{ty}** session generator...")
+    await msg.reply(bq(f"» Trying to start **{ty}** session generator..."))
     api_id_msg = await msg.chat.ask(
         "Please send your **API_ID** to proceed.\n\nClick on /skip for using bot's api.",
         filters=filters.text,
@@ -137,7 +138,7 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
             await api_id_msg.delete()
         except ValueError:
             return await api_id_msg.reply(
-                "**API_ID** must be integer, start generating your session again.",
+                bq("**API_ID** must be integer, start generating your session again."),
                 quote=True,
                 reply_markup=InlineKeyboardMarkup(gen_button),
             )
@@ -159,9 +160,9 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
     phone_number = phone_number_msg.text
     await phone_number_msg.delete()
     if not is_bot:
-        await msg.reply("» Trying to send OTP at the given number...")
+        await msg.reply(bq("» Trying to send OTP at the given number..."))
     else:
-        await msg.reply("» Trying to login using Bot Token...")
+        await msg.reply(bq("» Trying to login using Bot Token..."))
     if telethon and is_bot or telethon:
         client = TelegramClient(StringSession(), api_id, api_hash)
     elif is_bot:
@@ -184,12 +185,12 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
                 code = await client.send_code(phone_number)
     except (ApiIdInvalid, ApiIdInvalidError):
         return await msg.reply(
-            "» Your **API_ID** and **API_HASH** combination doesn't match. \n\nPlease start generating your session again.",
+            bq("» Your **API_ID** and **API_HASH** combination doesn't match. \n\nPlease start generating your session again."),
             reply_markup=InlineKeyboardMarkup(gen_button),
         )
     except (PhoneNumberInvalid, PhoneNumberInvalidError):
         return await msg.reply(
-            "» The **PHONE_NUMBER** you've doesn't belong to any account in Telegram.\n\nPlease start generating your session again.",
+            bq("» The **PHONE_NUMBER** you've doesn't belong to any account in Telegram.\n\nPlease start generating your session again."),
             reply_markup=InlineKeyboardMarkup(gen_button),
         )
     try:
@@ -204,7 +205,7 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
                 return
     except ListenerTimeout:
         return await msg.reply(
-            "» Time limit reached of 10 minutes.\n\nPlease start generating your session again.",
+            bq("» Time limit reached of 10 minutes.\n\nPlease start generating your session again."),
             reply_markup=InlineKeyboardMarkup(gen_button),
         )
     if not is_bot:
@@ -217,12 +218,12 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
                 await client.sign_in(phone_number, code.phone_code_hash, phone_code)
         except (PhoneCodeInvalid, PhoneCodeInvalidError):
             return await msg.reply(
-                "» The OTP you've sent is **wrong.**\n\nPlease start generating your session again.",
+                bq("» The OTP you've sent is **wrong.**\n\nPlease start generating your session again."),
                 reply_markup=InlineKeyboardMarkup(gen_button),
             )
         except (PhoneCodeExpired, PhoneCodeExpiredError):
             return await msg.reply(
-                "» The OTP you've sent is **expired.**\n\nPlease start generating your session again.",
+                bq("» The OTP you've sent is **expired.**\n\nPlease start generating your session again."),
                 reply_markup=InlineKeyboardMarkup(gen_button),
             )
         except (SessionPasswordNeeded, SessionPasswordNeededError):
@@ -234,7 +235,7 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
                 )
             except ListenerTimeout:
                 return await msg.reply(
-                    "» Time limit reached of 5 minutes.\n\nPlease start generating your session again.",
+                    bq("» Time limit reached of 5 minutes.\n\nPlease start generating your session again."),
                     reply_markup=InlineKeyboardMarkup(gen_button),
                 )
             try:
@@ -248,7 +249,7 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
                     return
             except (PasswordHashInvalid, PasswordHashInvalidError):
                 return await two_step_msg.reply(
-                    "» The password you've sent is wrong.\n\nPlease start generating session again.",
+                    bq("» The password you've sent is wrong.\n\nPlease start generating session again."),
                     quote=True,
                     reply_markup=InlineKeyboardMarkup(gen_button),
                 )
@@ -256,12 +257,12 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
         try:
             await client.start(bot_token=phone_number)
         except Exception as err:
-            return await msg.reply(err)
+            return await msg.reply(bq(err))
     else:
         try:
             await client.sign_in_bot(phone_number)
         except Exception as err:
-            return await msg.reply(err)
+            return await msg.reply(bq(err))
     if telethon:
         string_session = client.session.save()
     else:
@@ -269,13 +270,13 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
     text = f"**This is your {ty} String Session** \n\n`{string_session}` \n\n**Generated By :** @{bot.me.username}\n🍒 **Note :** Don't share it to anyone  And don't forget to support this owner bot if you like🥺"
     try:
         if not is_bot:
-            await client.send_message("me", text)
+            await client.send_message("me", bq(text))
         else:
-            await bot.send_message(msg.chat.id, text)
+            await bot.send_message(msg.chat.id, bq(text))
     except KeyError:
         pass
     await client.disconnect()
     await bot.send_message(
         msg.chat.id,
-        f'» Successfully generated your {"Telethon" if telethon else "Pyrogram"} String Session.\n\nPlease check saved messages to get it ! \n\n**A String Generator bot by ** @IAmCuteCodes',
+        bq(f'» Successfully generated your {"Telethon" if telethon else "Pyrogram"} String Session.\n\nPlease check saved messages to get it ! \n\n**A String Generator bot by ** @IAmCuteCodes'),
     )

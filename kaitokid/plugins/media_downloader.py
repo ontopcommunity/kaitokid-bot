@@ -39,6 +39,7 @@ from pyrogram.types import (
 
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
+from kaitokid.helper.functions import bq
 from kaitokid.helper.image_cards import make_info_card
 from kaitokid.helper.upload_progress import send_with_progress
 from kaitokid.vars import COMMAND_HANDLER
@@ -260,7 +261,7 @@ def _ytdlp_download(url, outtmpl, audio_only=False):
 # ---------------------------------------------------------------- SoundCloud
 
 async def _handle_soundcloud(msg: Message, url: str):
-    status = await msg.reply_text("🎵 Đang lấy nhạc SoundCloud...", quote=True)
+    status = await msg.reply_text(bq("🎵 Đang lấy nhạc SoundCloud..."), quote=True)
     tmp = _tmpdir()
     audio_path = None
     thumb_path = None
@@ -320,7 +321,7 @@ async def _handle_soundcloud(msg: Message, url: str):
             thumb = info.get("thumbnail") or ""
         if not data and not info:
             await status.edit_text(
-                "❌ Không lấy được bài này. Kiểm tra lại link SoundCloud nhé."
+                bq("❌ Không lấy được bài này. Kiểm tra lại link SoundCloud nhé.")
             )
             return
 
@@ -372,13 +373,15 @@ async def _handle_soundcloud(msg: Message, url: str):
                 disable_web_page_preview=False,
             )
             await status.delete()
-    except Exception as e:
+    except Exception:
         LOGGER.exception("SoundCloud handler error")
+        # Không lộ lỗi API thô cho người dùng.
+        err_msg = bq("❌ Không lấy được bài này. Kiểm tra lại link SoundCloud nhé.")
         try:
-            await status.edit_text(f"❌ Lỗi: {e}")
+            await status.edit_text(err_msg)
         except Exception:
             try:
-                await msg.reply_text(f"❌ Lỗi: {e}", quote=True)
+                await msg.reply_text(err_msg, quote=True)
             except Exception:
                 pass
     finally:
@@ -446,7 +449,7 @@ async def _handle_tiktok_photos(msg: Message, url: str, data, images, status):
         )
         photo_paths = [r for r in results if isinstance(r, Path)]
         if not photo_paths:
-            await status.edit_text("❌ Không tải được ảnh nào từ bài này.")
+            await status.edit_text(bq("❌ Không tải được ảnh nào từ bài này."))
             return
 
         # Gửi theo nhóm tối đa 10 ảnh/nhóm, caption ở ảnh đầu tiên.
@@ -488,7 +491,7 @@ async def _handle_tiktok_photos(msg: Message, url: str, data, images, status):
             )
         buttons.append([InlineKeyboardButton("🔗 Mở link", url=url)])
         await msg.reply_text(
-            f"🎵 Nhạc: {_esc(music_title)}" if music_title else "🖼 Ảnh TikTok",
+            bq(f"🎵 Nhạc: {_esc(music_title)}" if music_title else "🖼 Ảnh TikTok"),
             reply_markup=InlineKeyboardMarkup(buttons),
             quote=True,
         )
@@ -502,7 +505,7 @@ async def _handle_tiktok_photos(msg: Message, url: str, data, images, status):
 
 
 async def _handle_tiktok_video(msg: Message, url: str):
-    status = await msg.reply_text("🎬 Đang lấy video TikTok...", quote=True)
+    status = await msg.reply_text(bq("🎬 Đang lấy video TikTok..."), quote=True)
     video_path = None
     try:
         async with aiohttp.ClientSession() as session:
@@ -510,8 +513,10 @@ async def _handle_tiktok_video(msg: Message, url: str):
                 session, f"{TIKTOK_API_BASE}/video", params={"video": url}
             )
         if data.get("error") or data.get("status") != "Live":
+            # API không lấy được video (kể cả lỗi 500 phía API): báo rõ
+            # ràng, không lộ mã lỗi thô cho người dùng.
             await status.edit_text(
-                "❌ Không lấy được video này (có thể bị khóa riêng tư). Kiểm tra lại link nhé."
+                bq("❌ Ko lấy đc video hoặc video đã bị xoá.")
             )
             return
         author = data.get("author") or {}
@@ -527,7 +532,9 @@ async def _handle_tiktok_video(msg: Message, url: str):
             return
         dl_url = urls.get("no_watermark")
         if not dl_url:
-            await status.edit_text("❌ Không lấy được link tải video.")
+            await status.edit_text(
+                bq("❌ Ko lấy đc video hoặc video đã bị xoá.")
+            )
             return
 
         desc = vd.get("description") or ""
@@ -571,11 +578,21 @@ async def _handle_tiktok_video(msg: Message, url: str):
         )
     except Exception as e:
         LOGGER.exception("TikTok video handler error")
+        # Không lộ lỗi API thô (vd: "API lỗi 500") cho người dùng.
+        err = str(e)
+        if "API lỗi" in err or "500" in err or "502" in err or "503" in err:
+            err_msg = bq("❌ Ko lấy đc video hoặc video đã bị xoá.")
+        elif "quá lớn" in err or "File quá lớn" in err:
+            err_msg = bq("❌ Video quá lớn, bot không gửi được (giới hạn 48MB).")
+        elif "Tải file lỗi" in err:
+            err_msg = bq("❌ Ko lấy đc video hoặc video đã bị xoá.")
+        else:
+            err_msg = bq("❌ Không lấy được video này, thử lại sau nhé.")
         try:
-            await status.edit_text(f"❌ Lỗi: {e}")
+            await status.edit_text(err_msg)
         except Exception:
             try:
-                await msg.reply_text(f"❌ Lỗi: {e}", quote=True)
+                await msg.reply_text(err_msg, quote=True)
             except Exception:
                 pass
     finally:
@@ -607,13 +624,13 @@ async def tiktok_audio_callback(_, query: CallbackQuery):
         async with aiohttp.ClientSession() as session:
             await _download_file(session, info["music"], audio_path)
         title = info.get("title") or "Nhạc TikTok"
-        status = await query.message.reply_text("🎵 Đang tải nhạc...", quote=True)
+        status = await query.message.reply_text(bq("🎵 Đang tải nhạc..."), quote=True)
         await send_with_progress(
             status,
             lambda p: query.message.reply_audio(
                 audio=str(audio_path),
                 title=title,
-                caption=f"🎵 <b>{_esc(title)}</b>",
+                caption=bq(f"🎵 <b>{_esc(title)}</b>"),
                 parse_mode=enums.ParseMode.HTML,
                 quote=True,
                 progress=p,
@@ -622,7 +639,7 @@ async def tiktok_audio_callback(_, query: CallbackQuery):
         )
     except Exception as e:
         LOGGER.warning("TikTok audio download fail: %s", e)
-        await query.message.reply_text("❌ Không tải được file âm thanh lúc này.")
+        await query.message.reply_text(bq("❌ Không tải được file âm thanh lúc này."))
     finally:
         if audio_path and os.path.exists(audio_path):
             try:
@@ -641,7 +658,7 @@ async def tiktok_user_info(_, ctx: Message):
             quote=True,
         )
     username = ctx.command[1].lstrip("@").strip()
-    status = await ctx.reply_text("🔍 Đang tìm tài khoản TikTok...", quote=True)
+    status = await ctx.reply_text(bq("🔍 Đang tìm tài khoản TikTok..."), quote=True)
     try:
         async with aiohttp.ClientSession() as session:
             data = await _fetch_json(
@@ -649,7 +666,7 @@ async def tiktok_user_info(_, ctx: Message):
             )
         if data.get("status") != "Live" or not data.get("author"):
             return await status.edit_text(
-                "❌ Không tìm thấy tài khoản này. Kiểm tra lại username nhé."
+                bq("❌ Không tìm thấy tài khoản này. Kiểm tra lại username nhé.")
             )
         a = data["author"]
         sr = data.get("stats_raw") or {}
@@ -747,13 +764,15 @@ async def tiktok_user_info(_, ctx: Message):
                         os.remove(p)
                     except OSError:
                         pass
-    except Exception as e:
+    except Exception:
         LOGGER.exception("TikTok user handler error")
+        # Không lộ lỗi API thô cho người dùng.
+        err_msg = bq("❌ Không lấy được thông tin tài khoản lúc này, thử lại sau nhé.")
         try:
-            await status.edit_text(f"❌ Lỗi: {e}")
+            await status.edit_text(err_msg)
         except Exception:
             try:
-                await ctx.reply_text(f"❌ Lỗi: {e}", quote=True)
+                await ctx.reply_text(err_msg, quote=True)
             except Exception:
                 pass
 
@@ -829,7 +848,7 @@ async def _handle_studiointernet(msg: Message, url: str):
 
     Nếu API lỗi thì rơi về yt-dlp (_handle_generic_video).
     """
-    status = await msg.reply_text("🎬 Đang tải video...", quote=True)
+    status = await msg.reply_text(bq("🎬 Đang tải video..."), quote=True)
     video_path = None
     try:
         async with aiohttp.ClientSession() as session:
@@ -911,7 +930,7 @@ async def _handle_studiointernet(msg: Message, url: str):
 
 
 async def _handle_generic_video(msg: Message, url: str):
-    status = await msg.reply_text("🎬 Đang tải video...", quote=True)
+    status = await msg.reply_text(bq("🎬 Đang tải video..."), quote=True)
     video_path = None
     try:
         host = urlparse(url).netloc
@@ -959,12 +978,12 @@ async def _handle_generic_video(msg: Message, url: str):
         if ("youtube.com" in url or "youtu.be" in url) and (
             "bot" in err.lower() or "sign in" in err.lower()
         ):
-            err_msg = (
+            err_msg = bq(
                 "❌ Không tải được video này (API lỗi, yt-dlp cũng bị YouTube chặn "
                 "vì đòi đăng nhập xác minh)."
             )
         else:
-            err_msg = (
+            err_msg = bq(
                 "❌ Không tải được video này (có thể link lỗi, video riêng tư hoặc quá lớn)."
             )
         try:

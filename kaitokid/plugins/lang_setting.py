@@ -22,6 +22,7 @@ from ..helper.localization import (
     langdict,
     use_chat_lang,
 )
+from kaitokid.helper.functions import bq
 
 
 def gen_langs_kb():
@@ -85,7 +86,7 @@ async def chlang(_, m: Union[CallbackQuery, Message], strings):
     try:
         await msg.wait_for_click(from_user_id=m.from_user.id, timeout=30)
     except ListenerTimeout:
-        await msg.edit_msg(strings("exp_task", context="general"))
+        await msg.edit_msg(bq(strings("exp_task", context="general")))
 
 
 @app.on_callback_query(filters.regex("^set_lang "))
@@ -116,5 +117,5 @@ async def set_chat_lang(_, m: CallbackQuery, strings):
     else:
         keyboard = None
     await m.message.edit_msg(
-        strings("language_changed_successfully"), reply_markup=keyboard
+        bq(strings("language_changed_successfully")), reply_markup=keyboard
     )

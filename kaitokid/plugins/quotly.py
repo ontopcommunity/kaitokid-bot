@@ -14,6 +14,7 @@ from pyrogram import filters, enums
 from pyrogram.types import Message
 from kaitokid import app
 from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -308,8 +309,8 @@ async def delete_after_delay(message: Message, seconds: int):
 async def msg_quotly_cmd(client: app, message: Message):
     """Handle /q and /r commands to generate quote stickers."""
     if message.chat.type != enums.ChatType.GROUP and message.chat.type != enums.ChatType.SUPERGROUP:
-        return await message.reply("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm ví dụ như @chatcongnghelo để sử dụng.")
-    processing_msg = await message.reply_text("Đang xử lý...")
+        return await message.reply(bq("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm ví dụ như @chatcongnghelo để sử dụng."))
+    processing_msg = await message.reply_text(bq("Đang xử lý..."))
     
     try:
         is_reply = message.command[0].endswith("r")
@@ -319,7 +320,7 @@ async def msg_quotly_cmd(client: app, message: Message):
             if is_valid:
                 if count < 1 or count > 10:
                     await processing_msg.delete()
-                    error_msg = await message.reply_text("Phạm vi không hợp lệ (1-10)")
+                    error_msg = await message.reply_text(bq("Phạm vi không hợp lệ (1-10)"))
                     asyncio.create_task(delete_after_delay(error_msg, 6))
                     return
                 
@@ -335,7 +336,7 @@ async def msg_quotly_cmd(client: app, message: Message):
                 ]
             else:
                 await processing_msg.delete()
-                error_msg = await message.reply_text("Đối số không hợp lệ")
+                error_msg = await message.reply_text(bq("Đối số không hợp lệ"))
                 asyncio.create_task(delete_after_delay(error_msg, 6))
                 return
         else:
@@ -358,9 +359,9 @@ async def msg_quotly_cmd(client: app, message: Message):
 
     except QuotlyException as e:
         await processing_msg.delete()
-        error_msg = await message.reply_text(f"Lỗi: {str(e)}")
+        error_msg = await message.reply_text(bq(f"Lỗi: {str(e)}"))
         asyncio.create_task(delete_after_delay(error_msg, 10))
     except Exception as e:
         await processing_msg.delete()
-        error_msg = await message.reply_text(f"Đã xảy ra lỗi khi tạo sticker: {str(e)}")
+        error_msg = await message.reply_text(bq(f"Đã xảy ra lỗi khi tạo sticker: {str(e)}"))
         asyncio.create_task(delete_after_delay(error_msg, 10))

@@ -11,6 +11,7 @@ from database.users_chats_db import peers_db
 from kaitokid import app
 from kaitokid.vars import COMMAND_HANDLER, SUDO
 from utils import broadcast_messages
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -18,7 +19,7 @@ LOGGER = getLogger("KaitoKid")
 async def broadcast(_, ctx: Message):
     peers = await peers_db.get_all_peers()
     b_msg = ctx.reply_to_message
-    sts = await ctx.reply_msg("Broadcasting your messages...")
+    sts = await ctx.reply_msg(bq("Broadcasting your messages..."))
     start_time = time.time()
     total_users = len(peers)
     done = 0
@@ -44,9 +45,9 @@ async def broadcast(_, ctx: Message):
         await asyncio.sleep(2)
         if not done % 20:
             await sts.edit_msg(
-                f"Broadcast in progress:\n\nTotal Users {total_users}\nCompleted: {done} / {total_users}\nSuccess: {success}\nBlocked: {blocked}\nDeleted: {deleted}"
+                bq(f"Broadcast in progress:\n\nTotal Users {total_users}\nCompleted: {done} / {total_users}\nSuccess: {success}\nBlocked: {blocked}\nDeleted: {deleted}")
             )
     time_taken = datetime.timedelta(seconds=int(time.time() - start_time))
     await sts.edit_msg(
-        f"Broadcast Completed:\nCompleted in {time_taken} seconds.\n\nTotal Users {total_users}\nCompleted: {done} / {total_users}\nSuccess: {success}\nBlocked: {blocked}\nDeleted: {deleted}"
+        bq(f"Broadcast Completed:\nCompleted in {time_taken} seconds.\n\nTotal Users {total_users}\nCompleted: {done} / {total_users}\nSuccess: {success}\nBlocked: {blocked}\nDeleted: {deleted}")
     )

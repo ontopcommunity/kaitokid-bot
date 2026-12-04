@@ -24,7 +24,7 @@ from kaitokid.core.decorator.permissions import (
     member_permissions,
 )
 from kaitokid.core.keyboard import ikb
-from kaitokid.helper.functions import (
+from kaitokid.helper.functions import (bq,
     extract_user,
     extract_user_and_reason,
     get_sender,
@@ -107,7 +107,7 @@ async def purge(_, ctx: Message, strings):
         await ctx.delete_msg()
 
         if not repliedmsg:
-            return await ctx.reply_msg(strings("purge_no_reply"))
+            return await ctx.reply_msg(bq(strings("purge_no_reply")))
 
         cmd = ctx.command
         if len(cmd) > 1 and cmd[1].isdigit():
@@ -145,9 +145,9 @@ async def purge(_, ctx: Message, strings):
                 revoke=True,
             )
             del_total += len(message_ids)
-        await ctx.reply_msg(strings("purge_success").format(del_total=del_total))
+        await ctx.reply_msg(bq(strings("purge_success").format(del_total=del_total)))
     except Exception as err:
-        await ctx.reply_msg(f"ERROR: {err}")
+        await ctx.reply_msg(bq(f"ERROR: {err}"))
 
 
 # Kick members
@@ -157,17 +157,17 @@ async def purge(_, ctx: Message, strings):
 async def kickFunc(client: Client, ctx: Message, strings) -> "Message":
     user_id, reason = await extract_user_and_reason(ctx)
     if not user_id:
-        return await ctx.reply_msg(strings("user_not_found"))
+        return await ctx.reply_msg(bq(strings("user_not_found")))
     if user_id == client.me.id:
-        return await ctx.reply_msg(strings("kick_self_err"))
+        return await ctx.reply_msg(bq(strings("kick_self_err")))
     if user_id in SUDO:
-        return await ctx.reply_msg(strings("kick_sudo_err"))
+        return await ctx.reply_msg(bq(strings("kick_sudo_err")))
     if user_id in (await list_admins(ctx.chat.id)):
-        return await ctx.reply_msg(strings("kick_admin_err"))
+        return await ctx.reply_msg(bq(strings("kick_admin_err")))
     try:
         user = await app.get_users(user_id)
     except PeerIdInvalid:
-        return await ctx.reply_msg(strings("user_not_found"))
+        return await ctx.reply_msg(bq(strings("user_not_found")))
     msg = strings("kick_msg").format(
         mention=user.mention,
         id=user.id,
@@ -178,13 +178,13 @@ async def kickFunc(client: Client, ctx: Message, strings) -> "Message":
         await ctx.reply_to_message.delete_msg()
     try:
         await ctx.chat.ban_member(user_id)
-        await ctx.reply_msg(msg)
+        await ctx.reply_msg(bq(msg))
         await asyncio.sleep(1)
         await ctx.chat.unban_member(user_id)
     except ChatAdminRequired:
-        await ctx.reply_msg(strings("no_ban_permission"))
+        await ctx.reply_msg(bq(strings("no_ban_permission")))
     except Exception as e:
-        await ctx.reply_msg(str(e))
+        await ctx.reply_msg(bq(str(e)))
 
 
 @app.on_cmd(["cam", "xcam", "tcam"], self_admin=True, group_only=True)
@@ -194,26 +194,26 @@ async def banFunc(client, message, strings):
     try:
         user_id, reason = await extract_user_and_reason(message, sender_chat=True)
     except (UsernameNotOccupied, PeerIdInvalid):
-        return await message.reply_msg("ID sai hoặc người dùng không tồn tại.")
+        return await message.reply_msg(bq("ID sai hoặc người dùng không tồn tại."))
 
     if not user_id:
-        return await message.reply_text(strings("user_not_found"))
+        return await message.reply_text(bq(strings("user_not_found")))
     
     # Kiểm tra user_id hợp lệ
     if not await is_valid_user(client, user_id):
-        return await message.reply_text("ID sai hoặc người dùng không tồn tại.")
+        return await message.reply_text(bq("ID sai hoặc người dùng không tồn tại."))
 
     if user_id == client.me.id:
-        return await message.reply_text(strings("ban_self_err"))
+        return await message.reply_text(bq(strings("ban_self_err")))
     if user_id in SUDO:
-        return await message.reply_text(strings("ban_sudo_err"))
+        return await message.reply_text(bq(strings("ban_sudo_err")))
     if user_id in (await list_admins(message.chat.id)):
-        return await message.reply_text(strings("ban_admin_err"))
+        return await message.reply_text(bq(strings("ban_admin_err")))
 
     try:
         mention = (await app.get_users(user_id)).mention
     except (PeerIdInvalid, UsernameNotOccupied):
-        return await message.reply_text("ID sai hoặc người dùng không tồn tại.")
+        return await message.reply_text(bq("ID sai hoặc người dùng không tồn tại."))
     except IndexError:
         mention = (
             message.reply_to_message.sender_chat.title
@@ -233,22 +233,22 @@ async def banFunc(client, message, strings):
             try:
                 await message.reply_to_message.delete()
             except Exception as e:
-                await message.reply_msg(f"Không thể xóa tin nhắn: {str(e)}")
+                await message.reply_msg(bq(f"Không thể xóa tin nhắn: {str(e)}"))
         if reason:  # Thêm lý do nếu được cung cấp
             msg += strings("banned_reason").format(reas=reason)
         try:
             await message.chat.ban_member(user_id)
-            await message.reply_msg(msg, reply_markup=ikb({"🚨 Bỏ Cấm 🚨": f"bocam_{user_id}"}))
+            await message.reply_msg(bq(msg), reply_markup=ikb({"🚨 Bỏ Cấm 🚨": f"bocam_{user_id}"}))
         except ChatAdminRequired:
-            await message.reply("Xin hãy cho tôi quyền cấm thành viên..!!!")
+            await message.reply(bq("Xin hãy cho tôi quyền cấm thành viên..!!!"))
         except Exception as e:
-            await message.reply_msg(str(e))
+            await message.reply_msg(bq(str(e)))
         return
 
     # Xử lý lệnh tcam: Cấm có thời hạn và lý do
     if message.command[0] == "tcam":
         if not reason:
-            return await message.reply_text("Vui lòng cung cấp thời gian cấm!")
+            return await message.reply_text(bq("Vui lòng cung cấp thời gian cấm!"))
         split = reason.split(None, 1)
         time_value = split[0]
         temp_reason = split[1] if len(split) > 1 else ""
@@ -259,9 +259,9 @@ async def banFunc(client, message, strings):
         try:
             if len(time_value[:-1]) < 3:
                 await message.chat.ban_member(user_id, until_date=temp_ban)
-                await message.reply_text(msg)
+                await message.reply_text(bq(msg))
             else:
-                await message.reply_text(strings("no_more_99"))
+                await message.reply_text(bq(strings("no_more_99")))
         except AttributeError:
             pass
         return
@@ -272,11 +272,11 @@ async def banFunc(client, message, strings):
     keyboard = ikb({"🚨 Bỏ Cấm 🚨": f"bocam_{user_id}"})
     try:
         await message.chat.ban_member(user_id)
-        await message.reply_msg(msg, reply_markup=keyboard)
+        await message.reply_msg(bq(msg), reply_markup=keyboard)
     except ChatAdminRequired:
-        await message.reply("Xin hãy cho tôi quyền cấm thành viên..!!!")
+        await message.reply(bq("Xin hãy cho tôi quyền cấm thành viên..!!!"))
     except Exception as e:
-        await message.reply_msg(str(e))
+        await message.reply_msg(bq(str(e)))
 
 # Unban members
 @app.on_cmd("bocam", self_admin=True, group_only=True)
@@ -286,28 +286,28 @@ async def unban_func(_, message, strings):
     reply = message.reply_to_message
 
     if reply and reply.sender_chat and reply.sender_chat != message.chat.id:
-        return await message.reply_text(strings("unban_channel_err"))
+        return await message.reply_text(bq(strings("unban_channel_err")))
 
     if len(message.command) == 2:
         user = message.text.split(None, 1)[1]
     elif len(message.command) == 1 and reply:
         user = message.reply_to_message.from_user.id
     else:
-        return await message.reply_msg(strings("give_unban_user"))
+        return await message.reply_msg(bq(strings("give_unban_user")))
 
     try:
         user_id = int(user) if user.isdigit() else user
         if not await is_valid_user(app, user_id):
-            return await message.reply_msg("ID sai hoặc người dùng không tồn tại.")
+            return await message.reply_msg(bq("ID sai hoặc người dùng không tồn tại."))
         await message.chat.unban_member(user_id)
         umention = (await app.get_users(user_id)).mention
-        await message.reply_msg(strings("unban_success").format(umention=umention))
+        await message.reply_msg(bq(strings("unban_success").format(umention=umention)))
     except (PeerIdInvalid, UsernameNotOccupied):
-        await message.reply_msg("ID sai hoặc người dùng không tồn tại.")
+        await message.reply_msg(bq("ID sai hoặc người dùng không tồn tại."))
     except ChatAdminRequired:
-        await message.reply("Xin hãy cho tôi quyền bỏ cấm thành viên..!!!")
+        await message.reply(bq("Xin hãy cho tôi quyền bỏ cấm thành viên..!!!"))
     except Exception as e:
-        await message.reply_msg(str(e))
+        await message.reply_msg(bq(str(e)))
 
 # Ban users listed in a message
 @app.on_message(
@@ -317,9 +317,9 @@ async def unban_func(_, message, strings):
 async def list_ban_(c, message, strings):
     userid, msglink_reason = await extract_user_and_reason(message)
     if not userid or not msglink_reason:
-        return await message.reply_text(strings("give_idban_with_msg_link"))
+        return await message.reply_text(bq(strings("give_idban_with_msg_link")))
     if len(msglink_reason.split(" ")) == 1:  # message link included with the reason
-        return await message.reply_text(strings("give_reason_list_ban"))
+        return await message.reply_text(bq(strings("give_reason_list_ban")))
     # seperate messge link from reason
     lreason = msglink_reason.split()
     messagelink, reason = lreason[0], " ".join(lreason[1:])
@@ -327,20 +327,20 @@ async def list_ban_(c, message, strings):
     if not re.search(
         r"(https?://)?t(elegram)?\.me/\w+/\d+", messagelink
     ):  # validate link
-        return await message.reply_text(strings("invalid_tg_link"))
+        return await message.reply_text(bq(strings("invalid_tg_link")))
 
     if userid == c.me.id:
-        return await message.reply_text(strings("ban_self_err"))
+        return await message.reply_text(bq(strings("ban_self_err")))
     if userid in SUDO:
-        return await message.reply_text(strings("ban_sudo_err"))
+        return await message.reply_text(bq(strings("ban_sudo_err")))
     splitted = messagelink.split("/")
     uname, mid = splitted[-2], int(splitted[-1])
-    m = await message.reply_text(strings("multiple_ban_progress"))
+    m = await message.reply_text(bq(strings("multiple_ban_progress")))
     try:
         msgtext = (await app.get_messages(uname, mid)).text
         gusernames = re.findall(r"@\w+", msgtext)
     except:
-        return await m.edit_text(strings("failed_get_uname"))
+        return await m.edit_text(bq(strings("failed_get_uname")))
     count = 0
     for username in gusernames:
         try:
@@ -360,7 +360,7 @@ async def list_ban_(c, message, strings):
         ct=count,
         reas=reason,
     )
-    await m.edit_text(msg)
+    await m.edit_text(bq(msg))
 
 
 # Unban users listed in a message
@@ -371,19 +371,19 @@ async def list_ban_(c, message, strings):
 async def list_unban(_, message, strings):
     userid, msglink = await extract_user_and_reason(message)
     if not userid or not msglink:
-        return await message.reply_text(strings("give_idunban_with_msg_link"))
+        return await message.reply_text(bq(strings("give_idunban_with_msg_link")))
 
     if not re.search(r"(https?://)?t(elegram)?\.me/\w+/\d+", msglink):  # validate link
-        return await message.reply_text(strings("invalid_tg_link"))
+        return await message.reply_text(bq(strings("invalid_tg_link")))
 
     splitted = msglink.split("/")
     uname, mid = splitted[-2], int(splitted[-1])
-    m = await message.reply_text(strings("multiple_unban_progress"))
+    m = await message.reply_text(bq(strings("multiple_unban_progress")))
     try:
         msgtext = (await app.get_messages(uname, mid)).text
         gusernames = re.findall(r"@\w+", msgtext)
     except:
-        return await m.edit_text(strings("failed_get_uname"))
+        return await m.edit_text(bq(strings("failed_get_uname")))
     count = 0
     for username in gusernames:
         try:
@@ -398,7 +398,7 @@ async def list_unban(_, message, strings):
     msg = strings("listunban_msg").format(
         mention=mention, uid=userid, frus=message.from_user.mention, ct=count
     )
-    await m.edit_text(msg)
+    await m.edit_text(bq(msg))
 
 
 # Delete messages
@@ -407,12 +407,12 @@ async def list_unban(_, message, strings):
 @use_chat_lang()
 async def deleteFunc(_, message, strings):
     if not message.reply_to_message:
-        return await message.reply_text(strings("delete_no_reply"))
+        return await message.reply_text(bq(strings("delete_no_reply")))
     try:
         await message.reply_to_message.delete()
         await message.delete()
     except:
-        await message.reply(strings("no_delete_perm"))
+        await message.reply(bq(strings("no_delete_perm")))
 
 
 # Promote Members
@@ -424,16 +424,16 @@ async def promoteFunc(client, message, strings):
         user_id = await extract_user(message)
         umention = (await client.get_users(user_id)).mention
     except:
-        return await message.reply(strings("invalid_id_uname"))
+        return await message.reply(bq(strings("invalid_id_uname")))
     if not user_id:
-        return await message.reply_text(strings("user_not_found"))
+        return await message.reply_text(bq(strings("user_not_found")))
     bot = (await client.get_chat_member(message.chat.id, client.me.id)).privileges
     if user_id == client.me.id:
-        return await message.reply_msg(strings("promote_self_err"))
+        return await message.reply_msg(bq(strings("promote_self_err")))
     if not bot:
-        return await message.reply_msg("Tôi không phải là quản trị viên trong cuộc trò chuyện này.")
+        return await message.reply_msg(bq("Tôi không phải là quản trị viên trong cuộc trò chuyện này."))
     if not bot.can_promote_members:
-        return await message.reply_msg(strings("no_promote_perm"))
+        return await message.reply_msg(bq(strings("no_promote_perm")))
     try:
         if message.command[0][0] == "f":
             await message.chat.promote_member(
@@ -450,7 +450,7 @@ async def promoteFunc(client, message, strings):
                 ),
             )
             return await message.reply_text(
-                strings("full_promote").format(umention=umention)
+                bq(strings("full_promote").format(umention=umention))
             )
 
         await message.chat.promote_member(
@@ -466,9 +466,9 @@ async def promoteFunc(client, message, strings):
                 can_manage_video_chats=bot.can_manage_video_chats,
             ),
         )
-        await message.reply_msg(strings("normal_promote").format(umention=umention))
+        await message.reply_msg(bq(strings("normal_promote").format(umention=umention)))
     except Exception as err:
-        await message.reply_msg(err)
+        await message.reply_msg(bq(err))
 
 
 # Demote Member
@@ -478,11 +478,11 @@ async def promoteFunc(client, message, strings):
 async def demote(client, message, strings):
     user_id = await extract_user(message)
     if not user_id:
-        return await message.reply_text(strings("user_not_found"))
+        return await message.reply_text(bq(strings("user_not_found")))
     if user_id == client.me.id:
-        return await message.reply_text(strings("demote_self_err"))
+        return await message.reply_text(bq(strings("demote_self_err")))
     if user_id in SUDO:
-        return await message.reply_text(strings("demote_sudo_err"))
+        return await message.reply_text(bq(strings("demote_sudo_err")))
     try:
         await message.chat.promote_member(
             user_id=user_id,
@@ -498,11 +498,11 @@ async def demote(client, message, strings):
             ),
         )
         umention = (await app.get_users(user_id)).mention
-        await message.reply_text(f"Đã hạ cấp! {umention}")
+        await message.reply_text(bq(f"Đã hạ cấp! {umention}"))
     except ChatAdminRequired:
-        await message.reply("Xin hãy cho phép hạ cấp thành viên..")
+        await message.reply(bq("Xin hãy cho phép hạ cấp thành viên.."))
     except Exception as e:
-        await message.reply_msg(str(e))
+        await message.reply_msg(bq(str(e)))
 
 
 # Pin Messages
@@ -511,27 +511,27 @@ async def demote(client, message, strings):
 @use_chat_lang()
 async def pin(_, message, strings):
     if not message.reply_to_message:
-        return await message.reply_text(strings("pin_no_reply"))
+        return await message.reply_text(bq(strings("pin_no_reply")))
     r = message.reply_to_message
     try:
         if message.command[0][0] == "b":
             await r.unpin()
             return await message.reply_text(
-                strings("unpin_success").format(link=r.link),
+                bq(strings("unpin_success").format(link=r.link)),
                 disable_web_page_preview=True,
             )
         await r.pin(disable_notification=True)
         await message.reply(
-            strings("pin_success").format(link=r.link),
+            bq(strings("pin_success").format(link=r.link)),
             disable_web_page_preview=True,
         )
     except ChatAdminRequired:
         await message.reply(
-            strings("pin_no_perm"),
+            bq(strings("pin_no_perm")),
             disable_web_page_preview=True,
         )
     except Exception as e:
-        await message.reply_msg(str(e))
+        await message.reply_msg(bq(str(e)))
 
 
 # Mute members
@@ -542,21 +542,21 @@ async def mute(client, message, strings):
     try:
         user_id, reason = await extract_user_and_reason(message)
     except (UsernameNotOccupied, PeerIdInvalid):
-        return await message.reply("ID sai hoặc người dùng không tồn tại.")
+        return await message.reply(bq("ID sai hoặc người dùng không tồn tại."))
     
     if not user_id:
-        return await message.reply_text(strings("user_not_found"))
+        return await message.reply_text(bq(strings("user_not_found")))
     
     # Kiểm tra user_id hợp lệ
     if not await is_valid_user(client, user_id):
-        return await message.reply_text("ID sai hoặc người dùng không tồn tại.")
+        return await message.reply_text(bq("ID sai hoặc người dùng không tồn tại."))
 
     if user_id == client.me.id:
-        return await message.reply_text(strings("mute_self_err"))
+        return await message.reply_text(bq(strings("mute_self_err")))
     if user_id in SUDO:
-        return await message.reply_text(strings("mute_sudo_err"))
+        return await message.reply_text(bq(strings("mute_sudo_err")))
     if user_id in (await list_admins(message.chat.id)):
-        return await message.reply_text(strings("mute_admin_err"))
+        return await message.reply_text(bq(strings("mute_admin_err")))
     
     mention = (await app.get_users(user_id)).mention
     keyboard = ikb({"🚨 Bỏ Im Mồm 🚨": f"boimmom_{user_id}"})
@@ -580,9 +580,9 @@ async def mute(client, message, strings):
                     permissions=ChatPermissions(all_perms=False),
                     until_date=temp_mute,
                 )
-                await message.reply_text(msg, reply_markup=keyboard)
+                await message.reply_text(bq(msg), reply_markup=keyboard)
             else:
-                await message.reply_text(strings("no_more_99"))
+                await message.reply_text(bq(strings("no_more_99")))
         except AttributeError:
             pass
         return
@@ -593,9 +593,9 @@ async def mute(client, message, strings):
         await message.chat.restrict_member(
             user_id, permissions=ChatPermissions(all_perms=False)
         )
-        await message.reply_text(msg, reply_markup=keyboard)
+        await message.reply_text(bq(msg), reply_markup=keyboard)
     except Exception as e:
-        await message.reply_msg(str(e))
+        await message.reply_msg(bq(str(e)))
 
 # Unmute members
 @app.on_cmd("boimmom", self_admin=True, group_only=True)
@@ -604,19 +604,19 @@ async def mute(client, message, strings):
 async def unmute(_, message, strings):
     user_id = await extract_user(message)
     if not user_id:
-        return await message.reply_text(strings("user_not_found"))
+        return await message.reply_text(bq(strings("user_not_found")))
     
     if not await is_valid_user(app, user_id):
-        return await message.reply_text("ID sai hoặc người dùng không tồn tại.")
+        return await message.reply_text(bq("ID sai hoặc người dùng không tồn tại."))
     
     try:
         await message.chat.unban_member(user_id)
         umention = (await app.get_users(user_id)).mention
-        await message.reply_msg(strings("unmute_msg").format(umention=umention))
+        await message.reply_msg(bq(strings("unmute_msg").format(umention=umention)))
     except (PeerIdInvalid, UsernameNotOccupied):
-        await message.reply_msg("ID sai hoặc người dùng không tồn tại.")
+        await message.reply_msg(bq("ID sai hoặc người dùng không tồn tại."))
     except Exception as e:
-        await message.reply_msg(str(e))
+        await message.reply_msg(bq(str(e)))
 
 @app.on_cmd(["canhbao", "xcanhbao"], self_admin=True, group_only=True)
 @app.adminsOnly("can_restrict_members")
@@ -625,22 +625,22 @@ async def warn_user(client, message, strings):
     try:
         user_id, reason = await extract_user_and_reason(message)
     except (UsernameNotOccupied, PeerIdInvalid):
-        return await message.reply_msg("ID sai hoặc người dùng không tồn tại.")
+        return await message.reply_msg(bq("ID sai hoặc người dùng không tồn tại."))
     
     chat_id = message.chat.id
     if not user_id:
-        return await message.reply_text(strings("user_not_found"))
+        return await message.reply_text(bq(strings("user_not_found")))
     
     # Kiểm tra user_id hợp lệ
     if not await is_valid_user(client, user_id):
-        return await message.reply_text("ID sai hoặc người dùng không tồn tại.")
+        return await message.reply_text(bq("ID sai hoặc người dùng không tồn tại."))
 
     if user_id == client.me.id:
-        return await message.reply_text(strings("warn_self_err"))
+        return await message.reply_text(bq(strings("warn_self_err")))
     if user_id in SUDO:
-        return await message.reply_text(strings("warn_sudo_err"))
+        return await message.reply_text(bq(strings("warn_sudo_err")))
     if user_id in (await list_admins(chat_id)):
-        return await message.reply_text(strings("warn_admin_err"))
+        return await message.reply_text(bq(strings("warn_admin_err")))
     
     user, warns = await asyncio.gather(
         app.get_users(user_id),
@@ -655,7 +655,7 @@ async def warn_user(client, message, strings):
     
     if warns >= 2:
         await message.chat.ban_member(user_id)
-        await message.reply_text(strings("exceed_warn_msg").format(mention=mention))
+        await message.reply_text(bq(strings("exceed_warn_msg").format(mention=mention)))
         await remove_warns(chat_id, await int_to_alpha(user_id))
     else:
         warn = {"warns": warns + 1}
@@ -665,7 +665,7 @@ async def warn_user(client, message, strings):
             reas=reason or "Không có lý do nào được cung cấp.",
             twarn=warns + 1,
         )
-        await message.reply_text(msg, reply_markup=keyboard)
+        await message.reply_text(bq(msg), reply_markup=keyboard)
         await add_warn(chat_id, await int_to_alpha(user_id), warn)
 
 
@@ -751,11 +751,11 @@ async def unban_user(_, cq, strings):
 @use_chat_lang()
 async def remove_warnings(_, message, strings):
     if not message.reply_to_message:
-        return await message.reply_text(strings("reply_to_rm_warn"))
+        return await message.reply_text(bq(strings("reply_to_rm_warn")))
     # Người bị gỡ cảnh báo có thể là acc thường, bot hoặc kênh.
     user_id, user_name = get_sender(message.reply_to_message)
     if user_id is None:
-        return await message.reply_text(strings("reply_to_rm_warn"))
+        return await message.reply_text(bq(strings("reply_to_rm_warn")))
     mention = user_name
     if message.reply_to_message.from_user:
         mention = message.reply_to_message.from_user.mention
@@ -764,10 +764,10 @@ async def remove_warnings(_, message, strings):
     if warns:
         warns = warns["warns"]
     if warns == 0 or not warns:
-        await message.reply_text(strings("user_no_warn").format(mention=mention))
+        await message.reply_text(bq(strings("user_no_warn").format(mention=mention)))
     else:
         await remove_warns(chat_id, await int_to_alpha(user_id))
-        await message.reply_text(strings("rmwarn_msg").format(mention=mention))
+        await message.reply_text(bq(strings("rmwarn_msg").format(mention=mention)))
 
 
 # Warns
@@ -778,15 +778,15 @@ async def check_warns(_, message, strings):
         return
     user_id = await extract_user(message)
     if not user_id:
-        return await message.reply_text(strings("user_not_found"))
+        return await message.reply_text(bq(strings("user_not_found")))
     warns = await get_warn(message.chat.id, await int_to_alpha(user_id))
     mention = (await app.get_users(user_id)).mention
     if warns:
         warns = warns["warns"]
     else:
-        return await message.reply_text(strings("user_no_warn").format(mention=mention))
+        return await message.reply_text(bq(strings("user_no_warn").format(mention=mention)))
     return await message.reply_text(
-        strings("ch_warn_msg").format(mention=mention, warns=warns)
+        bq(strings("ch_warn_msg").format(mention=mention, warns=warns))
     )
 
 
@@ -802,24 +802,24 @@ async def check_warns(_, message, strings):
 @use_chat_lang()
 async def report_user(_, ctx: Message, strings) -> "Message":
     if len(ctx.text.split()) <= 1 and not ctx.reply_to_message:
-        return await ctx.reply_msg(strings("report_no_reply"))
+        return await ctx.reply_msg(bq(strings("report_no_reply")))
     reply = ctx.reply_to_message if ctx.reply_to_message else ctx
     reply_id = reply.from_user.id if reply.from_user else reply.sender_chat.id
     user_id = ctx.from_user.id if ctx.from_user else ctx.sender_chat.id
     if reply_id == user_id:
-        return await ctx.reply_msg(strings("report_self_err"))
+        return await ctx.reply_msg(bq(strings("report_self_err")))
 
     list_of_admins = await list_admins(ctx.chat.id)
     linked_chat = (await app.get_chat(ctx.chat.id)).linked_chat
     if linked_chat is None:
         if reply_id in list_of_admins or reply_id == ctx.chat.id:
-            return await ctx.reply_msg(strings("reported_is_admin"))
+            return await ctx.reply_msg(bq(strings("reported_is_admin")))
     elif (
         reply_id in list_of_admins
         or reply_id == ctx.chat.id
         or reply_id == linked_chat.id
     ):
-        return await ctx.reply_msg(strings("reported_is_admin"))
+        return await ctx.reply_msg(bq(strings("reported_is_admin")))
     user_mention = (
         reply.from_user.mention if reply.from_user else reply.sender_chat.title
     )
@@ -835,23 +835,23 @@ async def report_user(_, ctx: Message, strings) -> "Message":
             # return bots or deleted admins
             continue
         text += f"<a href='tg://user?id={admin.user.id}'>\u2063</a>"
-    await reply.reply_msg(text)
+    await reply.reply_msg(bq(text))
 
 
 @app.on_cmd("doiten", self_admin=True, group_only=True)
 @app.adminsOnly("can_change_info")
 async def set_chat_title(_, ctx: Message):
     if len(ctx.command) < 2:
-        return await ctx.reply_text(f"**Usage:**\n/{ctx.command[0]} NEW NAME")
+        return await ctx.reply_text(bq(f"**Usage:**\n/{ctx.command[0]} NEW NAME"))
     old_title = ctx.chat.title
     new_title = ctx.text.split(None, 1)[1]
     try:
         await ctx.chat.set_title(new_title)
         await ctx.reply_text(
-            f"Đã thay đổi thành công tiêu đề nhóm từ {old_title} thành {new_title}"
+            bq(f"Đã thay đổi thành công tiêu đề nhóm từ {old_title} thành {new_title}")
         )
     except Exception as e:
-        await ctx.reply_msg(str(e))
+        await ctx.reply_msg(bq(str(e)))
 
 @app.on_cmd("doianh", self_admin=True, group_only=True)
 @app.adminsOnly("can_change_info")
@@ -859,23 +859,23 @@ async def set_chat_photo(_, ctx: Message):
     reply = ctx.reply_to_message
 
     if not reply:
-        return await ctx.reply_text("Trả lời một bức ảnh để đặt nó thành chat_photo")
+        return await ctx.reply_text(bq("Trả lời một bức ảnh để đặt nó thành chat_photo"))
 
     file = reply.document or reply.photo
     if not file:
         return await ctx.reply_text(
-            "Trả lời ảnh hoặc tài liệu để đặt nó thành chat_photo"
+            bq("Trả lời ảnh hoặc tài liệu để đặt nó thành chat_photo")
         )
 
     if file.file_size > 5000000:
-        return await ctx.reply("Kích thước tập tin quá lớn.")
+        return await ctx.reply(bq("Kích thước tập tin quá lớn."))
 
     photo = await reply.download()
     try:
         await ctx.chat.set_photo(photo=photo)
-        await ctx.reply_text("Đã thay đổi ảnh nhóm thành công")
+        await ctx.reply_text(bq("Đã thay đổi ảnh nhóm thành công"))
     except Exception as err:
-        await ctx.reply(f"Không thay đổi được ảnh nhóm. LỖI: {err}")
+        await ctx.reply(bq(f"Không thay đổi được ảnh nhóm. LỖI: {err}"))
     os.remove(photo)
 
 
@@ -913,9 +913,9 @@ async def mentionall(app: Client, msg: Message):
         for i in range(0, len(total), NUM):
             message = " ".join(total[i : i + NUM])
             await app.send_message(
-                msg.chat.id, message, message_thread_id=msg.message_thread_id
+                msg.chat.id, bq(message), message_thread_id=msg.message_thread_id
             )
     else:
         await app.send_message(
-            msg.chat.id, "Chỉ có quản trị viên mới có thể làm điều đó !", reply_to_message_id=msg.id
+            msg.chat.id, bq("Chỉ có quản trị viên mới có thể làm điều đó !"), reply_to_message_id=msg.id
         )

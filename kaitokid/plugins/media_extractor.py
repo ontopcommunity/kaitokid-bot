@@ -19,6 +19,7 @@ from kaitokid.helper.pyro_progress import progress_for_pyrogram
 from kaitokid.helper.tools import get_random_string
 from kaitokid.plugins.dev import shell_exec
 from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -66,20 +67,20 @@ def get_audio_name(lang, url, ext, stream_index):
 @use_chat_lang()
 async def extract_media(self, ctx: Message, strings):
     # Gửi tin nhắn thông báo bot đang xử lý
-    pesan = await ctx.reply_msg(strings("progress_str"), quote=True)
+    pesan = await ctx.reply_msg(bq(strings("progress_str")), quote=True)
 
     # Kiểm tra nếu chỉ có một đối số trong lệnh hoặc không phải trả lời tin nhắn có video
     if len(ctx.command) == 1 and not ctx.reply_to_message:
         await pesan.delete_msg()  # Xóa tin nhắn thông báo đang xử lý nếu lệnh không hợp lệ
         return await ctx.reply_msg(
-            strings("extr_help").format(cmd=ctx.command[0]), quote=True, del_in=5
+            bq(strings("extr_help").format(cmd=ctx.command[0])), quote=True, del_in=5
         )
 
     # Nếu người dùng trả lời tin nhắn nhưng không phải video
     if ctx.reply_to_message and not ctx.reply_to_message.video:
         await pesan.delete_msg()  # Xóa tin nhắn thông báo đang xử lý nếu lệnh không hợp lệ
         return await ctx.reply_msg(
-            strings("extr_help").format(cmd=ctx.command[0]), quote=True, del_in=5
+            bq(strings("extr_help").format(cmd=ctx.command[0])), quote=True, del_in=5
         )
 
     # Nếu người dùng trả lời tin nhắn có video, tải xuống video và sử dụng tệp đó làm đầu vào
@@ -128,9 +129,9 @@ async def extract_media(self, ctx: Message, strings):
                 c_time = time()
                 await ctx.reply_document(
                     audio_file_name,
-                    caption=strings("capt_extr").format(
+                    caption=bq(strings("capt_extr").format(
                         nf=audio_file_name, bot=self.me.username, timelog=get_readable_time(time() - start_time)
-                    ),
+                    )),
                     thumb="assets/thumb.jpg",
                     progress=progress_for_pyrogram,
                     progress_args=(strings("up_str"), pesan, c_time, self.me.dc_id),
@@ -144,7 +145,7 @@ async def extract_media(self, ctx: Message, strings):
 
     except Exception as e:
         LOGGER.error(traceback.format_exc())
-        await pesan.edit_msg(strings("fail_extr_media"))
+        await pesan.edit_msg(bq(strings("fail_extr_media")))
 
     # Dọn dẹp tệp video đã tải xuống nếu có
     if ctx.reply_to_message and ctx.reply_to_message.video:
@@ -157,7 +158,7 @@ async def extract_media(self, ctx: Message, strings):
 @use_chat_lang()
 async def convert_to_voice(self, ctx: Message, strings):
     # Gửi tin nhắn thông báo bot đang xử lý
-    pesan = await ctx.reply_msg(strings("progress_str"), quote=True)
+    pesan = await ctx.reply_msg(bq(strings("progress_str")), quote=True)
 
     # Kiểm tra nếu lệnh không được trả lời vào tin nhắn có tệp audio hoặc tệp document với định dạng âm thanh phổ biến
     if not ctx.reply_to_message or not (
@@ -168,7 +169,7 @@ async def convert_to_voice(self, ctx: Message, strings):
     ):
         await pesan.delete_msg()
         return await ctx.reply_msg(
-            "Vui lòng trả lời vào một tệp âm thanh để chuyển đổi thành voice", quote=True, del_in=5
+            bq("Vui lòng trả lời vào một tệp âm thanh để chuyển đổi thành voice"), quote=True, del_in=5
         )
 
     # Tải xuống tệp âm thanh từ ctx.reply_to_message thay vì audio_message
@@ -190,7 +191,7 @@ async def convert_to_voice(self, ctx: Message, strings):
 
     except Exception as e:
         LOGGER.error(traceback.format_exc())
-        await pesan.edit_msg("Đã xảy ra lỗi khi gửi tệp dưới dạng voice.")
+        await pesan.edit_msg(bq("Đã xảy ra lỗi khi gửi tệp dưới dạng voice."))
 
     finally:
         # Dọn dẹp tệp sau khi gửi

@@ -7,7 +7,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
-from kaitokid.helper.functions import (
+from kaitokid.helper.functions import (bq,
     DAILY_LIMIT,
     get_sender,
     is_daily_unlimited,
@@ -131,7 +131,7 @@ def get_random_hate_message(hate_percentage):
 async def process_command(ctx: Message, command_type: str):
     # Phản hồi ngay lập tức khi nhận lệnh
     msg = await ctx.reply_msg(
-        f"🔮 Đang đo lường {'sức nóng tình yêu' if command_type == 'love' else 'mức độ ghét'}..."
+        bq(f"🔮 Đang đo lường {'sức nóng tình yêu' if command_type == 'love' else 'mức độ ghét'}...")
     )
 
     try:
@@ -153,7 +153,7 @@ async def process_command(ctx: Message, command_type: str):
             )
             if used >= DAILY_LIMIT:
                 await msg.edit_msg(
-                    f"🚫 Bạn đã dùng hết {DAILY_LIMIT} lượt lệnh /{command_type} hôm nay. Hãy thử lại vào ngày mai! 😊"
+                    bq(f"🚫 Bạn đã dùng hết {DAILY_LIMIT} lượt lệnh /{command_type} hôm nay. Hãy thử lại vào ngày mai! 😊")
                 )
                 return
 
@@ -174,7 +174,7 @@ async def process_command(ctx: Message, command_type: str):
                 target_mention = target_name  # Non-mention for text input
             else:
                 await msg.edit_msg(
-                    "Vui lòng nhập một tên sau lệnh hoặc trả lời một tin nhắn! 😊"
+                    bq("Vui lòng nhập một tên sau lệnh hoặc trả lời một tin nhắn! 😊")
                 )
                 return
 
@@ -205,12 +205,12 @@ async def process_command(ctx: Message, command_type: str):
         if image_exists:
             await ctx.reply_photo(
                 photo=image_path,
-                caption=response,
+                caption=bq(response),
                 quote=True
             )
         else:
             await ctx.reply_msg(
-                response + f"\n\n⚠️ Không tìm thấy ảnh {command_type}.png trong thư mục assets!",
+                bq(response + f"\n\n⚠️ Không tìm thấy ảnh {command_type}.png trong thư mục assets!"),
                 quote=True
             )
 
@@ -218,7 +218,7 @@ async def process_command(ctx: Message, command_type: str):
 
     except Exception as e:
         logger.error(f"Error in {command_type} command: {str(e)}")
-        await msg.edit_msg("Lỗi, vui lòng thử lại sau! 😔")
+        await msg.edit_msg(bq("Lỗi, vui lòng thử lại sau! 😔"))
 
 @app.on_message(
     filters.command("love", COMMAND_HANDLER)

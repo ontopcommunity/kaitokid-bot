@@ -5,6 +5,7 @@ from pyrogram.types import Message
 from kaitokid import app
 from kaitokid.helper.http import fetch
 from kaitokid.vars import CURRENCY_API
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -37,7 +38,7 @@ async def currency(_, ctx: Message):
         )
     if len(ctx.text.split()) != 4:
         return await ctx.reply_msg(
-            f"Sử dụng cấu trúc /{ctx.command[0]} [số tiền] [loại tiền ban đầu] [loại tiền cần đổi] để chuyển đổi tiền tệ.",
+            bq(f"Sử dụng cấu trúc /{ctx.command[0]} [số tiền] [loại tiền ban đầu] [loại tiền cần đổi] để chuyển đổi tiền tệ."),
             del_in=6,
         )
 
@@ -66,15 +67,15 @@ async def currency(_, ctx: Message):
             conversion_rate_text = convert_number_to_text(conversion_rate, target_code)
 
             await ctx.reply_msg(
-                f"**KẾT QUẢ TỶ GIÁ HỐI ĐỔI TIỀN TỆ:**\n\n"
+                bq(f"**KẾT QUẢ TỶ GIÁ HỐI ĐỔI TIỀN TỆ:**\n\n"
                 f"`{format(float(amount), ',')}` **{base_code}** ({amount_text}) = "
                 f"`{format(float(conversion_result), ',')}` **{target_code}** ({conversion_result_text})\n"
                 f"<b>Rate Hôm nay:</b> `{format(float(conversion_rate), ',')}` ({conversion_rate_text})\n"
-                f"<b>Cập nhật cuối:</b> {last_update}"
+                f"<b>Cập nhật cuối:</b> {last_update}")
             )
         except Exception as err:
             await ctx.reply_msg(
-                f"Chuyển đổi tiền tệ không thành công, có thể bạn cung cấp sai định dạng tiền tệ hoặc lỗi api.\n\n<b>LỖI</b>: {err}"
+                bq(f"Chuyển đổi tiền tệ không thành công, có thể bạn cung cấp sai định dạng tiền tệ hoặc lỗi api.\n\n<b>LỖI</b>: {err}")
             )
     else:
         await ctx.reply_msg(

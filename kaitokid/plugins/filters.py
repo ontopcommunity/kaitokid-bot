@@ -16,7 +16,7 @@ from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.core.decorator.permissions import adminsOnly, member_permissions
 from kaitokid.core.keyboard import ikb
-from kaitokid.helper.functions import extract_text_and_keyb, extract_urls
+from kaitokid.helper.functions import extract_text_and_keyb, extract_urls, bq
 from kaitokid.vars import COMMAND_HANDLER
 
 LOGGER = getLogger("KaitoKid")
@@ -43,12 +43,12 @@ async def save_filters(_, message):
     try:
         if len(message.command) < 2 or not message.reply_to_message:
             return await message.reply_text(
-                "**Sử dụng:**\nTrả lời tin nhắn bằng /boloc [Tên bộ lọc] để thiết lập một bộ lọc mới."
+                bq("**Sử dụng:**\nTrả lời tin nhắn bằng /boloc [Tên bộ lọc] để thiết lập một bộ lọc mới.")
             )
         text = message.text.markdown
         name = text.split(None, 1)[1].strip()
         if not name:
-            return await message.reply_text("**Sử dụng:**\n__/boloc [FILTER_NAME]__")
+            return await message.reply_text(bq("**Sử dụng:**\n__/boloc [FILTER_NAME]__"))
         chat_id = message.chat.id
         replied_message = message.reply_to_message
         text = name.split(" ", 1)
@@ -107,10 +107,10 @@ async def save_filters(_, message):
             "file_id": file_id,
         }
         await save_filter(chat_id, name, _filter)
-        return await message.reply_text(f"__**Đã lưu bộ lọc {name}.**__")
+        return await message.reply_text(bq(f"__**Đã lưu bộ lọc {name}.**__"))
     except UnboundLocalError:
         return await message.reply_text(
-            "**Tin nhắn đã trả lời không thể truy cập được.\n`Chuyển tiếp tin nhắn và thử lại`**"
+            bq("**Tin nhắn đã trả lời không thể truy cập được.\n`Chuyển tiếp tin nhắn và thử lại`**")
         )
 
 
@@ -119,12 +119,12 @@ async def save_filters(_, message):
 async def get_filterss(_, m):
     _filters = await get_filters_names(m.chat.id)
     if not _filters:
-        return await m.reply_msg("**Không có bộ lọc nào trong cuộc trò chuyện này.**")
+        return await m.reply_msg(bq("**Không có bộ lọc nào trong cuộc trò chuyện này.**"))
     _filters.sort()
     msg = f"Danh sách các bộ lọc trong {m.chat.title} {m.chat.id}\n"
     for _filter in _filters:
         msg += f"**-** `{_filter}`\n"
-    await m.reply_msg(msg)
+    await m.reply_msg(bq(msg))
 
 
 @app.on_message(
@@ -133,16 +133,16 @@ async def get_filterss(_, m):
 @adminsOnly("can_change_info")
 async def del_filter(_, m):
     if len(m.command) < 2:
-        return await m.reply_msg("**Sử dụng:**\n__/xoaboloc [FILTER_NAME]__", del_in=6)
+        return await m.reply_msg(bq("**Sử dụng:**\n__/xoaboloc [FILTER_NAME]__"), del_in=6)
     name = m.text.split(None, 1)[1].strip()
     if not name:
-        return await m.reply_msg("**Sử dụng:**\n__/xoaboloc [FILTER_NAME]__", del_in=6)
+        return await m.reply_msg(bq("**Sử dụng:**\n__/xoaboloc [FILTER_NAME]__"), del_in=6)
     chat_id = m.chat.id
     deleted = await delete_filter(chat_id, name)
     if deleted:
-        return await m.reply_msg(f"**Đã xoá bộ lọc {name}.**")
+        return await m.reply_msg(bq(f"**Đã xoá bộ lọc {name}.**"))
     else:
-        return await m.reply_msg("**Không có bộ lọc.**")
+        return await m.reply_msg(bq("**Không có bộ lọc.**"))
 
 
 @app.on_message(
@@ -194,7 +194,7 @@ async def filters_re(self, message):
 
             if data_type == "text":
                 await message.reply_text(
-                    text=data,
+                    text=bq(data),
                     reply_markup=keyb,
                     disable_web_page_preview=True,
                 )
@@ -208,25 +208,25 @@ async def filters_re(self, message):
             if data_type == "animation":
                 await message.reply_animation(
                     animation=file_id,
-                    caption=data,
+                    caption=bq(data),
                     reply_markup=keyb,
                 )
             if data_type == "photo":
                 await message.reply_photo(
                     photo=file_id,
-                    caption=data,
+                    caption=bq(data),
                     reply_markup=keyb,
                 )
             if data_type == "document":
                 await message.reply_document(
                     document=file_id,
-                    caption=data,
+                    caption=bq(data),
                     reply_markup=keyb,
                 )
             if data_type == "video":
                 await message.reply_video(
                     video=file_id,
-                    caption=data,
+                    caption=bq(data),
                     reply_markup=keyb,
                 )
             if data_type == "video_note":
@@ -236,7 +236,7 @@ async def filters_re(self, message):
             if data_type == "audio":
                 await message.reply_audio(
                     audio=file_id,
-                    caption=data,
+                    caption=bq(data),
                     reply_markup=keyb,
                 )
             if data_type == "voice":
@@ -253,7 +253,7 @@ async def filters_re(self, message):
 async def stop_all(_, message):
     _filters = await get_filters_names(message.chat.id)
     if not _filters:
-        await message.reply_text("**Không có bộ lọc trong cuộc trò chuyện này.**")
+        await message.reply_text(bq("**Không có bộ lọc trong cuộc trò chuyện này.**"))
     else:
         keyboard = InlineKeyboardMarkup(
             [
@@ -264,7 +264,7 @@ async def stop_all(_, message):
             ]
         )
         await message.reply_text(
-            "**Bạn có chắc chắn muốn xóa tất cả các bộ lọc trong cuộc trò chuyện này mãi mãi không ?.**",
+            bq("**Bạn có chắc chắn muốn xóa tất cả các bộ lọc trong cuộc trò chuyện này mãi mãi không ?.**"),
             reply_markup=keyboard,
         )
 

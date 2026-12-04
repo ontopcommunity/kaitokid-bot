@@ -14,6 +14,7 @@ from PIL import Image, UnidentifiedImageError
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -65,7 +66,7 @@ def resize_image(image_path, max_size=1280):
 @capture_err
 async def timanh_command(_, ctx: Message):
     user_id = ctx.from_user.id
-    msg = await ctx.reply_msg("Đang xử lý tìm kiếm ảnh, vui lòng đợi...", quote=True)
+    msg = await ctx.reply_msg(bq("Đang xử lý tìm kiếm ảnh, vui lòng đợi..."), quote=True)
 
     # Khởi tạo số lần yêu cầu
     if user_id not in request_count:
@@ -73,7 +74,7 @@ async def timanh_command(_, ctx: Message):
 
     # Kiểm tra giới hạn 2 lần
     if request_count[user_id] >= 2:
-        await msg.edit_msg("⚠️ Bạn chỉ được sử dụng lệnh này tối đa 2 lần liên tiếp. Vui lòng đợi người khác sử dụng trước khi thử lại.")
+        await msg.edit_msg(bq("⚠️ Bạn chỉ được sử dụng lệnh này tối đa 2 lần liên tiếp. Vui lòng đợi người khác sử dụng trước khi thử lại."))
         await asyncio.sleep(5)
         await msg.delete()
         return
@@ -81,7 +82,7 @@ async def timanh_command(_, ctx: Message):
     try:
         query = ctx.text.split(None, 1)[1]
     except IndexError:
-        await msg.edit_msg("Vui lòng cung cấp từ khóa tìm kiếm ảnh!")
+        await msg.edit_msg(bq("Vui lòng cung cấp từ khóa tìm kiếm ảnh!"))
         await asyncio.sleep(5)
         await msg.delete()
         return
@@ -133,7 +134,7 @@ async def timanh_command(_, ctx: Message):
         count = 0
         for _ in images:
             count += 1
-            await msg.edit_msg(f"Đã tìm thấy {count} ảnh, đang xử lý để tải lên...")
+            await msg.edit_msg(bq(f"Đã tìm thấy {count} ảnh, đang xử lý để tải lên..."))
 
         await app.send_media_group(
             chat_id=ctx.chat.id,
@@ -151,11 +152,11 @@ async def timanh_command(_, ctx: Message):
         await msg.delete()
 
     except (ValueError, OSError, UnidentifiedImageError) as e:
-        await msg.edit_msg(f"Lỗi: {str(e)}")
+        await msg.edit_msg(bq(f"Lỗi: {str(e)}"))
         await asyncio.sleep(5)
         await msg.delete()
     except Exception as e:
-        await msg.edit_msg(f"Lỗi không xác định: {str(e)}")
+        await msg.edit_msg(bq(f"Lỗi không xác định: {str(e)}"))
         await asyncio.sleep(5)
         await msg.delete()
     finally:
@@ -168,7 +169,7 @@ async def timanh_command(_, ctx: Message):
 async def hinhnen_command(_, ctx: Message):
     user_id = ctx.from_user.id
     command = ctx.text.split()
-    msg = await ctx.reply_msg("Đang tìm hình nền, vui lòng đợi...", quote=True)
+    msg = await ctx.reply_msg(bq("Đang tìm hình nền, vui lòng đợi..."), quote=True)
 
     # Khởi tạo số lần yêu cầu
     if user_id not in request_count:
@@ -176,7 +177,7 @@ async def hinhnen_command(_, ctx: Message):
 
     # Kiểm tra giới hạn 2 lần
     if request_count[user_id] >= 2:
-        await msg.edit_msg("⚠️ Bạn chỉ được sử dụng lệnh này tối đa 2 lần liên tiếp. Vui lòng đợi người khác sử dụng trước khi thử lại.")
+        await msg.edit_msg(bq("⚠️ Bạn chỉ được sử dụng lệnh này tối đa 2 lần liên tiếp. Vui lòng đợi người khác sử dụng trước khi thử lại."))
         await asyncio.sleep(5)
         await msg.delete()
         return
@@ -185,7 +186,7 @@ async def hinhnen_command(_, ctx: Message):
     try:
         query = " ".join(command[1:])
     except IndexError:
-        await msg.edit_msg("Vui lòng cung cấp từ khóa tìm kiếm hình nền!")
+        await msg.edit_msg(bq("Vui lòng cung cấp từ khóa tìm kiếm hình nền!"))
         await asyncio.sleep(5)
         await msg.delete()
         return
@@ -204,7 +205,7 @@ async def hinhnen_command(_, ctx: Message):
             if uid != user_id:
                 request_count[uid] = 0
     else:
-        await msg.edit_msg("Không tìm thấy hình nền nào, vui lòng thử lại sau.")
+        await msg.edit_msg(bq("Không tìm thấy hình nền nào, vui lòng thử lại sau."))
         await asyncio.sleep(5)
 
     await msg.delete()

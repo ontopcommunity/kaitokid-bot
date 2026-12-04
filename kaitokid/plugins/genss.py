@@ -19,6 +19,7 @@ from kaitokid.core.decorator import new_task
 from kaitokid.helper import is_url, progress_for_pyrogram, take_ss
 from kaitokid.helper.localization import use_chat_lang
 from kaitokid.helper.pyro_progress import humanbytes
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -35,7 +36,7 @@ __HELP__ = """
 async def genss(self: Client, ctx: Message, strings):
     replied = ctx.reply_to_message
     if len(ctx.command) == 2 and is_url(ctx.command[1]):
-        pesan = await ctx.reply_msg(strings("wait_dl"), quote=True)
+        pesan = await ctx.reply_msg(bq(strings("wait_dl")), quote=True)
         start_t = datetime.now()
         the_url_parts = " ".join(ctx.command[1:])
         url = the_url_parts.strip()
@@ -88,7 +89,7 @@ async def genss(self: Client, ctx: Message, strings):
             )
             try:
                 images = await take_ss(download_file_path)
-                await pesan.edit_msg(strings("up_progress"))
+                await pesan.edit_msg(bq(strings("up_progress")))
                 await self.send_chat_action(
                     chat_id=ctx.chat.id, action=enums.ChatAction.UPLOAD_PHOTO
                 )
@@ -108,13 +109,13 @@ async def genss(self: Client, ctx: Message, strings):
                         ]
                     )
                 await ctx.reply_msg(
-                    strings("up_msg").format(
+                    bq(strings("up_msg").format(
                         namma=ctx.from_user.mention
                         if ctx.from_user
                         else ctx.sender_chat.title,
                         id=ctx.from_user.id if ctx.from_user else ctx.sender_chat.title,
                         bot_uname=self.me.username,
-                    ),
+                    )),
                     reply_to_message_id=ctx.id,
                 )
                 await pesan.delete()
@@ -124,7 +125,7 @@ async def genss(self: Client, ctx: Message, strings):
                 except:
                     pass
             except Exception as exc:
-                await ctx.reply_msg(strings("err_ssgen").format(exc=exc))
+                await ctx.reply_msg(bq(strings("err_ssgen").format(exc=exc)))
                 try:
                     os.remove(images)
                     os.remove(download_file_path)
@@ -134,10 +135,10 @@ async def genss(self: Client, ctx: Message, strings):
         vid = [replied.video, replied.document]
         media = next((v for v in vid if v is not None), None)
         if media is None:
-            return await ctx.reply_msg(strings("no_reply"), quote=True)
-        process = await ctx.reply_msg(strings("wait_dl"), quote=True)
+            return await ctx.reply_msg(bq(strings("no_reply")), quote=True)
+        process = await ctx.reply_msg(bq(strings("wait_dl")), quote=True)
         if media.file_size > 2097152000:
-            return await process.edit_msg(strings("limit_dl"))
+            return await process.edit_msg(bq(strings("limit_dl")))
         c_time = time.time()
         dc_id = FileId.decode(media.file_id).dc_id
         try:
@@ -147,16 +148,16 @@ async def genss(self: Client, ctx: Message, strings):
                 progress_args=(strings("dl_progress"), process, c_time, dc_id),
             )
         except FileNotFoundError:
-            return await process.edit_msg("ERROR: FileNotFound.")
+            return await process.edit_msg(bq("ERROR: FileNotFound."))
         the_real_download_location = os.path.join("downloads/", os.path.basename(dl))
         if the_real_download_location is not None:
             try:
                 await process.edit_msg(
-                    strings("success_dl_msg").format(path=the_real_download_location)
+                    bq(strings("success_dl_msg").format(path=the_real_download_location))
                 )
                 await sleep(2)
                 images = await take_ss(the_real_download_location)
-                await process.edit_msg(strings("up_progress"))
+                await process.edit_msg(bq(strings("up_progress")))
                 await self.send_chat_action(
                     chat_id=ctx.chat.id, action=enums.ChatAction.UPLOAD_PHOTO
                 )
@@ -177,13 +178,13 @@ async def genss(self: Client, ctx: Message, strings):
                         ]
                     )
                 await ctx.reply_msg(
-                    strings("up_msg").format(
+                    bq(strings("up_msg").format(
                         namma=ctx.from_user.mention
                         if ctx.from_user
                         else ctx.sender_chat.title,
                         id=ctx.from_user.id if ctx.from_user else ctx.sender_chat.id,
                         bot_uname=self.me.username,
-                    ),
+                    )),
                     reply_to_message_id=ctx.id,
                 )
                 await process.delete()
@@ -193,11 +194,11 @@ async def genss(self: Client, ctx: Message, strings):
                 except:
                     pass
             except Exception as exc:
-                await ctx.reply_msg(strings("err_ssgen").format(exc=exc))
+                await ctx.reply_msg(bq(strings("err_ssgen").format(exc=exc)))
                 try:
                     os.remove(images)
                     os.remove(the_real_download_location)
                 except:
                     pass
     else:
-        await ctx.reply_msg(strings("no_reply"), del_in=6)
+        await ctx.reply_msg(bq(strings("no_reply")), del_in=6)

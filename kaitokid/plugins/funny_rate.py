@@ -5,7 +5,7 @@ from pyrogram import filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
-from kaitokid.helper.functions import (
+from kaitokid.helper.functions import (bq,
     DAILY_LIMIT,
     get_sender,
     is_daily_unlimited,
@@ -99,7 +99,7 @@ async def handle_fun_command(ctx, command, caption_template, emoji):
         await app.send_document(
             chat_id=ctx.chat.id,
             document=MEDIA[command],
-            caption=caption,
+            caption=bq(caption),
             reply_markup=InlineKeyboardMarkup(BUTTON),
             reply_to_message_id=ctx.reply_to_message.id if ctx.reply_to_message else ctx.id
         )
@@ -108,7 +108,7 @@ async def handle_fun_command(ctx, command, caption_template, emoji):
         await _record_rate(ctx, chat_id, sender_id, command)
 
     except Exception as e:
-        await ctx.reply_msg(f"Lỗi, vui lòng thử lại sau.", quote=True)
+        await ctx.reply_msg(bq(f"Lỗi, vui lòng thử lại sau."), quote=True)
 
 # Định nghĩa các lệnh
 @app.on_message(filters.command(["cutie"], COMMAND_HANDLER))

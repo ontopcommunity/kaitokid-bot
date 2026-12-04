@@ -51,7 +51,7 @@ from database.users_chats_db import db
 from kaitokid import BOT_NAME, app, botStartTime, kaitokid_version, user
 from kaitokid.core.decorator import new_task
 from kaitokid.helper.eval_helper import format_exception, meval
-from kaitokid.helper.functions import extract_user, extract_user_and_reason
+from kaitokid.helper.functions import bq, extract_user, extract_user_and_reason
 from kaitokid.helper.http import fetch
 from kaitokid.helper.human_read import get_readable_file_size, get_readable_time
 from kaitokid.helper.localization import use_chat_lang
@@ -75,6 +75,7 @@ __HELP__ = """
 /ungban [chat id] - Bỏ cấm người dùng trên toàn bộ nhóm  
 /listgroup - Liệt kê tất cả nhóm có bot (tên, id, link, số member)  
 /group [id nhóm hoặc @username] - Xem thông tin + quyền bot của 1 nhóm/kênh  
+/thongbao [nội dung] - Gửi thông báo update tới toàn bộ nhóm có bot  
 /restart - Cập nhật và khởi động lại bot  
 
 **Dành cho người dùng công khai**
@@ -94,7 +95,7 @@ async def edit_or_reply(self, msg, **kwargs):
 @app.on_message(filters.command(["privacy"], COMMAND_HANDLER))
 @use_chat_lang()
 async def privacy_policy(self: Client, ctx: Message, strings):
-    await ctx.reply_msg(strings("privacy_policy").format(botname=self.me.first_name), message_effect_id=5104841245755180586 if ctx.chat.type.value == "private" else None)
+    await ctx.reply_msg(bq(strings("privacy_policy").format(botname=self.me.first_name)), message_effect_id=5104841245755180586 if ctx.chat.type.value == "private" else None)
 
 
 @app.on_message(filters.command(["stars"], COMMAND_HANDLER))
@@ -128,30 +129,30 @@ async def successful_payment_handler(_: Client, message: Message):
 async def refund_star_payment(client: Client, message: Message):
     if len(message.command) == 1:
         return await message.reply_msg(
-            "Please input telegram_payment_charge_id after command."
+            bq("Please input telegram_payment_charge_id after command.")
         )
     trx_id = message.command[1]
     try:
         await client.refund_star_payment(message.from_user.id, trx_id)
         await message.reply_msg(
-            f"Great {message.from_user.mention}, your stars has been refunded to your balance."
+            bq(f"Great {message.from_user.mention}, your stars has been refunded to your balance.")
         )
     except Exception as e:
-        await message.reply_msg(e)
+        await message.reply_msg(bq(e))
 
 
 @app.on_message(filters.command(["logs"], COMMAND_HANDLER) & filters.user(SUDO))
 @use_chat_lang()
 async def log_file(_, ctx: Message, strings):
     """Send log file as document"""
-    msg = await ctx.reply_msg("<b>Đang đọc logs ...</b>", quote=True)
+    msg = await ctx.reply_msg(bq("<b>Đang đọc logs ...</b>"), quote=True)
     
     if len(ctx.command) == 1:
         try:
             file_size = os.path.getsize("KaitoKidLogs.txt")
             await ctx.reply_document(
                 "KaitoKidLogs.txt",
-                caption=f"Log Bot\nKích cỡ: {get_readable_file_size(file_size)}",
+                caption=bq(f"Log Bot\nKích cỡ: {get_readable_file_size(file_size)}"),
                 reply_markup=InlineKeyboardMarkup(
                     [
                         [
@@ -165,7 +166,7 @@ async def log_file(_, ctx: Message, strings):
             )
             await msg.delete_msg()
         except Exception as e:
-            await msg.edit_msg(f"Lỗi khi gửi logs: {str(e)}")
+            await msg.edit_msg(bq(f"Lỗi khi gửi logs: {str(e)}"))
             
     elif len(ctx.command) == 2:
         val = ctx.text.split()
@@ -175,7 +176,7 @@ async def log_file(_, ctx: Message, strings):
                 s.name = "Logs-Tail.txt"
                 await ctx.reply_document(
                     s,
-                    caption=f"{val[1]} dòng cuối Logs của bot",
+                    caption=bq(f"{val[1]} dòng cuối Logs của bot"),
                     reply_markup=InlineKeyboardMarkup(
                         [
                             [
@@ -189,23 +190,23 @@ async def log_file(_, ctx: Message, strings):
                 )
             await msg.delete_msg()
         except Exception as e:
-            await msg.edit_msg(f"Lỗi khi xử lý lệnh: {str(e)}")
+            await msg.edit_msg(bq(f"Lỗi khi xử lý lệnh: {str(e)}"))
             
     else:
-        await msg.edit_msg("Không hỗ trợ kiểu")
+        await msg.edit_msg(bq("Không hỗ trợ kiểu"))
 
 @app.on_message(filters.command(["dlogs"], COMMAND_HANDLER) & filters.user(SUDO))
 @use_chat_lang()
 async def delete_logs(_, ctx: Message, strings):
     """Delete log file content"""
-    msg = await ctx.reply_msg("<b>Đang xử lý xóa log ...</b>", quote=True)
+    msg = await ctx.reply_msg(bq("<b>Đang xử lý xóa log ...</b>"), quote=True)
     try:
         # Ghi đè file log bằng file rỗng
         with open("KaitoKidLogs.txt", "w") as file:
             file.write("")
-        await msg.edit_msg("File logs được xóa thành công!")
+        await msg.edit_msg(bq("File logs được xóa thành công!"))
     except Exception as e:
-        await msg.edit_msg(f"Lỗi khi xóa logs: {str(e)}")
+        await msg.edit_msg(bq(f"Lỗi khi xóa logs: {str(e)}"))
 
 
 
@@ -243,12 +244,12 @@ async def server_stats(_, ctx: Message) -> "Message":
     caption = f"<b>{BOT_NAME} {kaitokid_version} is Up and Running successfully.</b>\n\n<code>{neofetch}</code>\n\n**OS Uptime:** <code>{osuptime}</code>\n<b>Bot Uptime:</b> <code>{currentTime}</code>\n**Bot Usage:** <code>{botusage}</code>\n\n**Total Space:** <code>{disk_total}</code>\n**Free Space:** <code>{disk_free}</code>\n\n**Download:** <code>{download}</code>\n**Upload:** <code>{upload}</code>\n\n<b>PyroFork Version</b>: <code>{pyrover}</code>\n<b>Python Version</b>: <code>{sys.version_info[0]}.{sys.version_info[1]}.{sys.version_info[2]} {sys.version_info[3].title()}</code>"
 
     if "oracle" in platform.uname().release:
-        return await ctx.reply_msg(caption, quote=True)
+        return await ctx.reply_msg(bq(caption), quote=True)
 
     start = datetime.now()
     msg = await ctx.reply_photo(
         photo="https://te.legra.ph/file/30a82c22854971d0232c7.jpg",
-        caption=caption,
+        caption=bq(caption),
         quote=True,
     )
     end = datetime.now()
@@ -307,9 +308,9 @@ async def server_stats(_, ctx: Message) -> "Message":
 async def ban_globally(self: Client, ctx: Message):
     user_id, reason = await extract_user_and_reason(ctx)
     if not user_id:
-        return await ctx.reply_text("Tôi không thể tìm thấy người dùng đó.")
+        return await ctx.reply_text(bq("Tôi không thể tìm thấy người dùng đó."))
     if not reason:
-        return await ctx.reply("Không có lý do được cung cấp.")
+        return await ctx.reply(bq("Không có lý do được cung cấp."))
 
     try:
         getuser = await app.get_users(user_id)
@@ -322,10 +323,10 @@ async def ban_globally(self: Client, ctx: Message):
     from_user = ctx.from_user
 
     if user_id in [from_user.id, self.me.id] or user_id in SUDO:
-        return await ctx.reply_text("Tôi không thể cấm người dùng đó.")
+        return await ctx.reply_text(bq("Tôi không thể cấm người dùng đó."))
     served_chats = await db.get_all_chats()
     m = await ctx.reply_text(
-        f"**Cấm {user_mention} Toàn bộ! Việc này có thể mất nhiều thời gian.**"
+        bq(f"**Cấm {user_mention} Toàn bộ! Việc này có thể mất nhiều thời gian.**")
     )
     await add_gban_user(user_id)
     number_of_chats = 0
@@ -341,7 +342,7 @@ async def ban_globally(self: Client, ctx: Message):
     with contextlib.suppress(Exception):
         await app.send_message(
             user_id,
-            f"Xin chào, Bạn đã bị cấm trên toàn cầu bởi {from_user.mention}, Bạn có thể kháng cáo lệnh cấm này bằng cách nói chuyện với anh ấy.",
+            bq(f"Xin chào, Bạn đã bị cấm trên toàn cầu bởi {from_user.mention}, Bạn có thể kháng cáo lệnh cấm này bằng cách nói chuyện với anh ấy."),
         )
     await m.edit(f"Đã cấm {user_mention} toàn cầu!")
     ban_text = (
@@ -356,7 +357,7 @@ async def ban_globally(self: Client, ctx: Message):
     try:
         m2 = await app.send_message(
             LOG_CHANNEL,
-            text=ban_text,
+            text=bq(ban_text),
             disable_web_page_preview=True,
         )
         await m.edit(
@@ -365,7 +366,7 @@ async def ban_globally(self: Client, ctx: Message):
         )
     except Exception:
         await ctx.reply_text(
-            "Người Dùng Đã Bị Cấm, Nhưng Hành Động Gban Này Không Được Ghi Lại, Thêm Tôi Vào LOG_CHANNEL"
+            bq("Người Dùng Đã Bị Cấm, Nhưng Hành Động Gban Này Không Được Ghi Lại, Thêm Tôi Vào LOG_CHANNEL")
         )
 
 
@@ -374,7 +375,7 @@ async def ban_globally(self: Client, ctx: Message):
 async def unban_globally(_, ctx: Message):
     user_id = await extract_user(ctx)
     if not user_id:
-        return await ctx.reply_text("Tôi không thể tìm thấy người dùng đó.")
+        return await ctx.reply_text(bq("Tôi không thể tìm thấy người dùng đó."))
     try:
         getuser = await app.get_users(user_id)
         user_mention = getuser.mention
@@ -385,10 +386,10 @@ async def unban_globally(_, ctx: Message):
 
     is_gbanned = await is_gbanned_user(user_id)
     if not is_gbanned:
-        await ctx.reply_text("Tôi không nhớ đã cấm anh ấy.")
+        await ctx.reply_text(bq("Tôi không nhớ đã cấm anh ấy."))
     else:
         await remove_gban_user(user_id)
-        await ctx.reply_text(f"Đã bỏ lệnh cấm {user_mention}.'")
+        await ctx.reply_text(bq(f"Đã bỏ lệnh cấm {user_mention}.'"))
 
 
 # ---------- /listgroup + /group (xem nhóm có bot, chỉ chủ bot) ----------
@@ -430,7 +431,7 @@ async def _members_count(chat) -> str:
 @app.on_message(filters.command(["listgroup"], COMMAND_HANDLER) & filters.user(SUDO))
 @new_task
 async def list_groups(_, message: Message):
-    msg = await message.reply("Đang lấy danh sách nhóm...")
+    msg = await message.reply(bq("Đang lấy danh sách nhóm..."))
     # Bot không dùng được messages.GetDialogs (Telegram cấm bot), nên lấy
     # danh sách nhóm từ DB kk_groups (bot ghi lại khi gặp nhóm), rồi lấy
     # tên/link/số member trực tiếp từ Telegram cho từng nhóm.
@@ -441,10 +442,10 @@ async def list_groups(_, message: Message):
             rows.append(chat)
     except Exception as e:
         return await msg.edit_text(
-            f"Không lấy được danh sách nhóm: {html.escape(str(e))}"
+            bq(f"Không lấy được danh sách nhóm: {html.escape(str(e))}")
         )
     if not rows:
-        return await msg.edit_text("Bot chưa ở trong nhóm/kênh nào.")
+        return await msg.edit_text(bq("Bot chưa ở trong nhóm/kênh nào."))
     lines = []
     skipped = 0
     for row in rows:
@@ -473,7 +474,7 @@ async def list_groups(_, message: Message):
         )
     if not lines:
         return await msg.edit_text(
-            "Bot chưa ở trong nhóm/kênh nào (hoặc đã rời hết)."
+            bq("Bot chưa ở trong nhóm/kênh nào (hoặc đã rời hết).")
         )
     text = (
         f"<blockquote expandable>📋 <b>DANH SÁCH NHÓM CÓ BOT</b> ({len(lines)})\n\n"
@@ -483,7 +484,7 @@ async def list_groups(_, message: Message):
     if skipped:
         text += f"\n\n<i>Bỏ qua {skipped} nhóm bot đã rời/không vào được.</i>"
     try:
-        await msg.edit_text(text)
+        await msg.edit_text(bq(text))
     except MessageTooLong:
         plain = (
             text.replace("<blockquote expandable>", "")
@@ -493,7 +494,7 @@ async def list_groups(_, message: Message):
         )
         with open("listgroup.txt", "w+", encoding="utf-8") as outfile:
             outfile.write(plain)
-        await message.reply_document("listgroup.txt", caption="Danh sách nhóm có bot")
+        await message.reply_document("listgroup.txt", caption=bq("Danh sách nhóm có bot"))
         await msg.delete()
 
 
@@ -536,7 +537,7 @@ async def group_info(_, message: Message):
         chat = await app.get_chat(target_id)
     except Exception:
         return await message.reply(
-            "Không tìm thấy nhóm/kênh này. Kiểm tra lại id hoặc @username."
+            bq("Không tìm thấy nhóm/kênh này. Kiểm tra lại id hoặc @username.")
         )
     title = html.escape(chat.title or "Không tên")
     type_label = _CHAT_TYPE_LABEL.get(chat.type, "Nhóm")
@@ -579,7 +580,57 @@ async def group_info(_, message: Message):
         }.get(me.status, str(me.status))
         perm = f"{status_label} — không có quyền quản trị."
     perms = "<blockquote expandable>🤖 <b>QUYỀN CỦA BOT</b>\n" + perm + "</blockquote>"
-    await message.reply(info + "\n\n" + perms)
+    await message.reply(bq(info + "\n\n" + perms))
+
+
+@app.on_message(filters.command(["thongbao"], COMMAND_HANDLER) & filters.user(SUDO))
+@new_task
+async def thongbao(_, message: Message):
+    """Gửi thông báo update tới toàn bộ nhóm/kênh đang có bot.
+
+    Dùng: /thongbao <nội dung ngắn gọn>
+    Nội dung chỉ ghi tính năng + fix lỗi, không nhắc ai fix.
+    """
+    parts = (message.text or "").split(None, 1)
+    if len(parts) < 2 or not parts[1].strip():
+        return await message.reply_text(
+            bq(
+                "Dùng: /thongbao <nội dung>\n"
+                "Ví dụ: /thongbao Tính năng mới: ...\nFix lỗi: ..."
+            )
+        )
+    content = parts[1].strip()
+    msg = await message.reply_text(bq("📣 Đang gửi thông báo tới các nhóm..."))
+    try:
+        chats = await db.get_all_chats()
+        rows = []
+        async for chat in chats:
+            rows.append(chat)
+    except Exception as e:
+        return await msg.edit_text(
+            bq(f"Không lấy được danh sách nhóm: {html.escape(str(e))}")
+        )
+    sent = failed = 0
+    for row in rows:
+        chat_id = row.get("id")
+        # Bỏ qua kênh log riêng của bot và nhóm đã bị cấm.
+        if chat_id == LOG_CHANNEL:
+            continue
+        try:
+            if row.get("chat_status", {}).get("is_disabled"):
+                continue
+        except Exception:
+            pass
+        try:
+            await app.send_message(chat_id, bq(content))
+            sent += 1
+        except Exception:
+            failed += 1
+        await asyncio.sleep(0.3)
+    done = f"📣 Đã gửi thông báo tới {sent}/{sent + failed} nhóm."
+    if failed:
+        done += f" ({failed} nhóm gửi lỗi.)"
+    await msg.edit_text(bq(done))
 
 
 @app.on_message(
@@ -594,11 +645,11 @@ async def group_info(_, message: Message):
 @use_chat_lang()
 async def shell_cmd(self: Client, ctx: Message, strings):
     if len(ctx.command) == 1:
-        return await edit_or_reply(self, ctx, text=strings("no_cmd"))
+        return await edit_or_reply(self, ctx, text=bq(strings("no_cmd")))
     msg = (
-        await ctx.edit_msg(strings("run_exec"))
+        await ctx.edit_msg(bq(strings("run_exec")))
         if not self.me.is_bot
-        else await ctx.reply_msg(strings("run_exec"))
+        else await ctx.reply_msg(bq(strings("run_exec")))
     )
     shell = (await shell_exec(ctx.input))[0]
     if len(shell) > 3000:
@@ -624,7 +675,7 @@ async def shell_cmd(self: Client, ctx: Message, strings):
         await edit_or_reply(
             self,
             ctx,
-            text=html.escape(shell),
+            text=bq(html.escape(shell)),
             parse_mode=enums.ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup(
                 [
@@ -640,7 +691,7 @@ async def shell_cmd(self: Client, ctx: Message, strings):
         if self.me.is_bot:
             await msg.delete_msg()
     else:
-        await ctx.reply_msg(strings("no_reply"), del_in=5)
+        await ctx.reply_msg(bq(strings("no_reply")), del_in=5)
 
 
 @app.on_message(
@@ -662,11 +713,11 @@ async def shell_cmd(self: Client, ctx: Message, strings):
 @use_chat_lang()
 async def cmd_eval(self: Client, ctx: Message, strings) -> Optional[str]:
     if (ctx.command and len(ctx.command) == 1) or ctx.text == "app.run()":
-        return await edit_or_reply(self, ctx, text=strings("no_eval"))
+        return await edit_or_reply(self, ctx, text=bq(strings("no_eval")))
     status_message = (
-        await ctx.edit_msg(strings("run_eval"))
+        await ctx.edit_msg(bq(strings("run_eval")))
         if not self.me.is_bot
-        else await ctx.reply_msg(strings("run_eval"), quote=True)
+        else await ctx.reply_msg(bq(strings("run_eval")), quote=True)
     )
     code = (
         ctx.text.split(maxsplit=1)[1]
@@ -680,7 +731,7 @@ async def cmd_eval(self: Client, ctx: Message, strings) -> Optional[str]:
     async def _eval() -> Tuple[str, Optional[str]]:
         # Message sending helper for convenience
         async def send(*args: Any, **kwargs: Any) -> Message:
-            return await ctx.reply_msg(*args, **kwargs)
+            return await ctx.reply_msg(bq(*args), **kwargs)
 
         # Print wrapper to capture output
         # We don't override sys.stdout to avoid interfering with other output
@@ -776,7 +827,7 @@ async def cmd_eval(self: Client, ctx: Message, strings) -> Optional[str]:
         await edit_or_reply(
             self,
             ctx,
-            text=final_output,
+            text=bq(final_output),
             parse_mode=enums.ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup(
                 [
@@ -797,7 +848,7 @@ async def cmd_eval(self: Client, ctx: Message, strings) -> Optional[str]:
 @app.on_message(filters.command(["restart"], COMMAND_HANDLER) & filters.user(SUDO))
 @use_chat_lang()
 async def update_restart(_, ctx: Message, strings):
-    msg = await ctx.reply_msg(strings("up_and_rest"))
+    msg = await ctx.reply_msg(bq(strings("up_and_rest")))
     with open("restart.pickle", "wb") as status:
         pickle.dump([ctx.chat.id, msg.id], status)
     os.execvp(sys.executable, [sys.executable, "-m", "kaitokid"])
@@ -805,7 +856,7 @@ async def update_restart(_, ctx: Message, strings):
 
 @app.on_poll(filters.chat(-1005709128483), group=-5)
 async def tespoll(self, msg):
-    await ctx.reply(msg)
+    await ctx.reply(bq(msg))
 
 
 @app.on_raw_update(group=-99)

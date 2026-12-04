@@ -16,6 +16,7 @@ from kaitokid.helper.localization import use_chat_lang
 from kaitokid.helper.mediainfo_paste import mediainfo_paste
 from kaitokid.vars import COMMAND_HANDLER
 from utils import get_file_id
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -23,10 +24,10 @@ LOGGER = getLogger("KaitoKid")
 @use_chat_lang()
 async def mediainfo(_, ctx: Message, strings):
     if ctx.reply_to_message and ctx.reply_to_message.media:
-        process = await ctx.reply_msg(strings("processing_text"), quote=True)
+        process = await ctx.reply_msg(bq(strings("processing_text")), quote=True)
         file_info = get_file_id(ctx.reply_to_message)
         if file_info is None:
-            return await process.edit_msg(strings("media_invalid"))
+            return await process.edit_msg(bq(strings("media_invalid")))
         if (
             ctx.reply_to_message.video
             and ctx.reply_to_message.video.file_size > 2097152000
@@ -34,7 +35,7 @@ async def mediainfo(_, ctx: Message, strings):
             ctx.reply_to_message.document
             and ctx.reply_to_message.document.file_size > 2097152000
         ):
-            return await process.edit_msg(strings("dl_limit_exceeded"), del_in=6)
+            return await process.edit_msg(bq(strings("dl_limit_exceeded")), del_in=6)
         c_time = time.time()
         dc_id = FileId.decode(file_info.file_id).dc_id
         try:
@@ -44,7 +45,7 @@ async def mediainfo(_, ctx: Message, strings):
                 progress_args=(strings("dl_args_text"), process, c_time, dc_id),
             )
         except FileNotFoundError:
-            return await process.edit_msg("ERROR: FileNotFound.")
+            return await process.edit_msg(bq("ERROR: FileNotFound."))
         file_path = path.join("downloads/", path.basename(dl))
         output_ = await runcmd(f'mediainfo "{file_path}"')
         out = output_[0] if len(output_) != 0 else None
@@ -75,11 +76,11 @@ DETAILS
             out_file.name = "KaitoKid_Mediainfo.txt"
             await ctx.reply_document(
                 out_file,
-                caption=strings("capt_media").format(
+                caption=bq(strings("capt_media").format(
                     ment=ctx.from_user.mention
                     if ctx.from_user
                     else ctx.sender_chat.title
-                ),
+                )),
                 thumb="assets/thumb.jpg",
                 reply_markup=markup,
             )
@@ -91,13 +92,13 @@ DETAILS
     else:
         try:
             link = ctx.input
-            process = await ctx.reply_msg(strings("wait_msg"))
+            process = await ctx.reply_msg(bq(strings("wait_msg")))
             try:
                 output = subprocess.check_output(["mediainfo", f"{link}"]).decode(
                     "utf-8"
                 )
             except Exception:
-                return await process.edit_msg(strings("err_link"))
+                return await process.edit_msg(bq(strings("err_link")))
             body_text = f"""
             KaitoKidBot MediaInfo
             {output}
@@ -122,16 +123,16 @@ DETAILS
                 out_file.name = "KaitoKid_Mediainfo.txt"
                 await ctx.reply_document(
                     out_file,
-                    caption=strings("capt_media").format(
+                    caption=bq(strings("capt_media").format(
                         ment=ctx.from_user.mention
                         if ctx.from_user
                         else ctx.sender_chat.title
-                    ),
+                    )),
                     thumb="assets/thumb.jpg",
                     reply_markup=markup,
                 )
                 await process.delete()
         except IndexError:
             return await ctx.reply_msg(
-                strings("mediainfo_help").format(cmd=ctx.command[0]), del_in=6
+                bq(strings("mediainfo_help").format(cmd=ctx.command[0])), del_in=6
             )

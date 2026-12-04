@@ -25,6 +25,7 @@ from kaitokid.core.decorator.permissions import require_admin
 from kaitokid.helper.localization import langdict, use_chat_lang
 from kaitokid.log_channel import send_log
 from kaitokid.vars import COMMAND_HANDLER, TZ
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -140,9 +141,9 @@ async def un_mute_chat(chat_id: int, perm: ChatPermissions):
         try:
             await app.send_message(
                 chat_id,
-                langdict[getlang]["nightmodev2"]["nmd_off_success"].format(
+                bq(langdict[getlang]["nightmodev2"]["nmd_off_success"].format(
                     dt=tglsekarang(), close_at=close_at
-                ),
+                )),
                 reply_markup=reply_markup,
             )
         except ChatRestricted:
@@ -183,9 +184,9 @@ async def mute_chat(chat_id: int):
         open_at = job.next_run_time
         await app.send_message(
             chat_id,
-            langdict[getlang]["nightmodev2"]["nmd_on_success"].format(
+            bq(langdict[getlang]["nightmodev2"]["nmd_on_success"].format(
                 dt=tglsekarang(), open_at=open_at
-            ),
+            )),
             reply_markup=reply_markup,
         )
 
@@ -202,8 +203,8 @@ async def nightmode_handler(self, msg, strings):
             scheduler.remove_job(job_id=f"disable_nightmode_{chat_id}")
             if not bool(scheduler.get_jobs()) and bool(scheduler.state):
                 scheduler.shutdown()
-            return await msg.reply_msg(strings("nmd_disabled"))
-        return await msg.reply_msg(strings("nmd_not_enabled"))
+            return await msg.reply_msg(bq(strings("nmd_disabled")))
+        return await msg.reply_msg(bq(strings("nmd_not_enabled")))
 
     starttime = re.findall(r"-s=(\d+:\d+)", msg.text)
     start = starttime[0] if starttime else "00:00"
@@ -214,13 +215,13 @@ async def nightmode_handler(self, msg, strings):
             datetime.strptime((now.strftime("%m:%d:%Y - ") + start), "%m:%d:%Y - %H:%M")
         )
     except ValueError:
-        return await msg.reply_msg(strings("invalid_time_format"), del_in=6)
+        return await msg.reply_msg(bq(strings("invalid_time_format")), del_in=6)
     lockdur = re.findall(r"-e=(\w+)", msg.text)
     lockdur = lockdur[0] if lockdur else "6h"
     lock_dur = extract_time(lockdur.lower())
 
     if not lock_dur:
-        return await msg.reply_msg(strings("invalid_lockdur"), del_in=6)
+        return await msg.reply_msg(bq(strings("invalid_lockdur")), del_in=6)
 
     if start_timestamp < now:
         start_timestamp = start_timestamp + timedelta(days=1)
@@ -269,11 +270,11 @@ async def nightmode_handler(self, msg, strings):
             misfire_grace_time=None,
         )
     except ConflictingIdError:
-        return await msg.reply_msg(strings("schedule_already_on"))
+        return await msg.reply_msg(bq(strings("schedule_already_on")))
     await msg.reply_msg(
-        strings("nmd_enable_success").format(
+        bq(strings("nmd_enable_success").format(
             st=start_timestamp.strftime("%H:%M:%S"), lockdur=lockdur
-        )
+        ))
     )
     if not bool(scheduler.state):
         scheduler.start()

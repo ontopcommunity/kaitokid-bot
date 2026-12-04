@@ -15,6 +15,7 @@ from kaitokid import BOT_NAME, BOT_USERNAME, HELPABLE, app
 from kaitokid.helper import bot_sys_stats, paginate_modules
 from kaitokid.helper.localization import use_chat_lang
 from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -22,12 +23,6 @@ home_keyboard_pm = InlineKeyboardMarkup(
     [
         [
             InlineKeyboardButton(text="Các lệnh sử dụng ❓", callback_data="bot_commands"),
-        ],
-        [
-            InlineKeyboardButton(
-                text="🎵 Tải nhạc & video",
-                callback_data="help_module(tảinhạcvideo)",
-            ),
         ],
         [
             InlineKeyboardButton(text="Liên hệ admin 👨", url="https://t.me/ontopdz2k9"),
@@ -63,7 +58,7 @@ async def start(self, ctx: Message, strings):
         try:
             return await ctx.reply_photo(
                 photo="assets/avatar-bot.jpg",
-                caption=strings("start_msg").format(kamuh=nama),
+                caption=bq(strings("start_msg").format(kamuh=nama)),
                 reply_markup=keyboard,
             )
         except (ChatSendPhotosForbidden, ChatWriteForbidden):
@@ -77,12 +72,12 @@ async def start(self, ctx: Message, strings):
                 + HELPABLE[module].__HELP__
             )
             await ctx.reply_msg(
-                text,
+                bq(text),
                 disable_web_page_preview=True,
                 message_effect_id=5104841245755180586,
             )
             await ctx.reply(
-                text,
+                bq(text),
                 reply_markup=InlineKeyboardMarkup(
                     [[InlineKeyboardButton("Trở lại", callback_data="help_back")]]
                 ),
@@ -92,13 +87,13 @@ async def start(self, ctx: Message, strings):
         elif name == "help":
             text, keyb = await help_parser(ctx.from_user.first_name)
             await ctx.reply_msg(
-                text, reply_markup=keyb, message_effect_id=5104841245755180586
+                bq(text), reply_markup=keyb, message_effect_id=5104841245755180586
             )
     else:
         await self.send_photo(
             ctx.chat.id,
             photo="assets/avatar-bot.jpg",
-            caption=home_text_pm,
+            caption=bq(home_text_pm),
             reply_markup=home_keyboard_pm,
             reply_to_message_id=ctx.id,
             message_effect_id=5104841245755180586,
@@ -110,7 +105,7 @@ async def commands_callbacc(_, cb: CallbackQuery):
     text, keyb = await help_parser(cb.from_user.mention)
     await app.send_message(
         cb.message.chat.id,
-        text=text,
+        text=bq(text),
         reply_markup=keyb,
         message_effect_id=5104841245755180586,
     )
@@ -141,13 +136,13 @@ async def help_command(_, ctx: Message, strings):
                     ]
                 )
                 await ctx.reply_msg(
-                    strings("click_btn").format(nm=name),
+                    bq(strings("click_btn").format(nm=name)),
                     reply_markup=key,
                 )
             else:
-                await ctx.reply_msg(strings("pm_detail"), reply_markup=keyboard)
+                await ctx.reply_msg(bq(strings("pm_detail")), reply_markup=keyboard)
         else:
-            await ctx.reply_msg(strings("pm_detail"), reply_markup=keyboard)
+            await ctx.reply_msg(bq(strings("pm_detail")), reply_markup=keyboard)
     elif len(ctx.command) >= 2:
         name = (ctx.text.split(None, 1)[1]).replace(" ", "_").lower()
         if str(name) in HELPABLE:
@@ -156,14 +151,14 @@ async def help_command(_, ctx: Message, strings):
                 + HELPABLE[name].__HELP__
             )
             await ctx.reply_msg(
-                text,
+                bq(text),
                 disable_web_page_preview=True,
                 message_effect_id=5104841245755180586,
             )
         else:
             text, help_keyboard = await help_parser(ctx.from_user.first_name)
             await ctx.reply_msg(
-                text,
+                bq(text),
                 reply_markup=help_keyboard,
                 disable_web_page_preview=True,
                 message_effect_id=5104841245755180586,
@@ -171,7 +166,7 @@ async def help_command(_, ctx: Message, strings):
     else:
         text, help_keyboard = await help_parser(ctx.from_user.first_name)
         await ctx.reply_msg(
-            text,
+            bq(text),
             reply_markup=help_keyboard,
             disable_web_page_preview=True,
             message_effect_id=5104841245755180586,
@@ -218,7 +213,7 @@ async def help_button(self: Client, query: CallbackQuery, strings):
             + HELPABLE[module].__HELP__
         )
         await query.message.edit_msg(
-            text=text,
+            text=bq(text),
             reply_markup=InlineKeyboardMarkup(
                 [[InlineKeyboardButton(strings("back_btn"), callback_data="help_back")]]
             ),
@@ -227,14 +222,14 @@ async def help_button(self: Client, query: CallbackQuery, strings):
     elif home_match:
         await app.send_msg(
             query.from_user.id,
-            text=home_text_pm,
+            text=bq(home_text_pm),
             reply_markup=home_keyboard_pm,
         )
         await query.message.delete_msg()
     elif prev_match:
         curr_page = int(prev_match[1])
         await query.message.edit_msg(
-            text=top_text,
+            text=bq(top_text),
             reply_markup=InlineKeyboardMarkup(
                 paginate_modules(curr_page - 1, HELPABLE, "help")
             ),
@@ -244,7 +239,7 @@ async def help_button(self: Client, query: CallbackQuery, strings):
     elif next_match:
         next_page = int(next_match[1])
         await query.message.edit_msg(
-            text=top_text,
+            text=bq(top_text),
             reply_markup=InlineKeyboardMarkup(
                 paginate_modules(next_page + 1, HELPABLE, "help")
             ),
@@ -253,7 +248,7 @@ async def help_button(self: Client, query: CallbackQuery, strings):
 
     elif back_match:
         await query.message.edit_msg(
-            text=top_text,
+            text=bq(top_text),
             reply_markup=InlineKeyboardMarkup(paginate_modules(0, HELPABLE, "help")),
             disable_web_page_preview=True,
         )
@@ -261,7 +256,7 @@ async def help_button(self: Client, query: CallbackQuery, strings):
     elif create_match:
         text, keyb = await help_parser(query)
         await query.message.edit_msg(
-            text=text,
+            text=bq(text),
             reply_markup=keyb,
             disable_web_page_preview=True,
         )

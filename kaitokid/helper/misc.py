@@ -46,6 +46,12 @@ def paginate_modules(page_n, module_dict, prefix, chat=None):
         modules = [b for b in modules if b.text != "TròChơi"]
         modules.insert(min(4, len(modules)), _pin)
 
+    # Ghim nút TảiNhạcVideo vào trang 1, ngay sau TròChơi.
+    _pin_media = next((b for b in modules if b.text == "TảiNhạcVideo"), None)
+    if _pin_media is not None:
+        modules = [b for b in modules if b.text != "TảiNhạcVideo"]
+        modules.insert(min(5, len(modules)), _pin_media)
+
     pairs = list(zip(modules[::3], modules[1::3], modules[2::3]))
     i = 0
     for m in pairs:

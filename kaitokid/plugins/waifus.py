@@ -6,7 +6,7 @@ from pyrogram import filters
 from pyrogram.types import Message
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
-from kaitokid.helper.functions import (
+from kaitokid.helper.functions import (bq,
     DAILY_LIMIT,
     is_daily_unlimited,
     rate_day,
@@ -56,12 +56,12 @@ async def get_animation(api_token, animation_type):
 @capture_err
 async def animation_command(_, ctx: Message):
     # Phản hồi ngay lập tức khi nhận lệnh
-    msg = await ctx.reply_msg("Đang xử lý ảnh động...", quote=True)
+    msg = await ctx.reply_msg(bq("Đang xử lý ảnh động..."), quote=True)
 
     try:
         # Validate sender
         if not ctx.from_user:
-            await msg.edit_msg("Lệnh này chỉ dành cho người dùng, không phải kênh hoặc nhóm ẩn danh!")
+            await msg.edit_msg(bq("Lệnh này chỉ dành cho người dùng, không phải kênh hoặc nhóm ẩn danh!"))
             return
 
         # Get sender and chat info
@@ -78,7 +78,7 @@ async def animation_command(_, ctx: Message):
             )
             if used >= DAILY_LIMIT:
                 await msg.edit_msg(
-                    f"🚫 Bạn đã dùng hết {DAILY_LIMIT} lượt lệnh /{command} hôm nay. Hãy thử lại vào ngày mai! 😊"
+                    bq(f"🚫 Bạn đã dùng hết {DAILY_LIMIT} lượt lệnh /{command} hôm nay. Hãy thử lại vào ngày mai! 😊")
                 )
                 return
 
@@ -97,13 +97,13 @@ async def animation_command(_, ctx: Message):
 
         if gif_url:
             caption = f"{sender} {COMMANDS[command]['text']} {target}! {COMMANDS[command]['emoji']}"
-            await ctx.reply_animation(animation=gif_url, caption=caption, quote=True)
+            await ctx.reply_animation(animation=gif_url, caption=bq(caption), quote=True)
             # Update sender's command usage (admin không tính lượt).
             if not await is_daily_unlimited(ctx, sender_id):
                 await increment_daily_usage(chat_id, sender_id, command, rate_day())
             await msg.delete()
         else:
-            await msg.edit_msg("Không thể lấy ảnh động. Vui lòng thử lại sau!")
+            await msg.edit_msg(bq("Không thể lấy ảnh động. Vui lòng thử lại sau!"))
     except Exception as e:
         logger.error(f"Error in {command} command: {str(e)}")
-        await msg.edit_msg("Lỗi, vui lòng thử lại sau! 😔")
+        await msg.edit_msg(bq("Lỗi, vui lòng thử lại sau! 😔"))

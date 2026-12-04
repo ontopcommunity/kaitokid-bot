@@ -10,6 +10,7 @@ from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.vars import COMMAND_HANDLER
 from urllib.parse import urlparse
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -22,7 +23,7 @@ __HELP__ = "<blockquote>/checkip [địa chỉ IP hoặc tên miền] - Kiểm t
 @app.on_message(filters.command(["checkip"], COMMAND_HANDLER))
 @capture_err
 async def ip_info_and_score(_, ctx: Message):
-    msg = await ctx.reply_msg("Đang xử lý kiểm tra, vui lòng đợi...", quote=True)
+    msg = await ctx.reply_msg(bq("Đang xử lý kiểm tra, vui lòng đợi..."), quote=True)
 
     try:
         if len(ctx.command) != 2:
@@ -47,7 +48,7 @@ async def ip_info_and_score(_, ctx: Message):
                     f"{ip_info}\n\n"
                     f"**Điểm IP**: {ip_score} {emoji} ({score_description})"
                 )
-                await ctx.reply_text(response_message, reply_to_message_id=ctx.id)
+                await ctx.reply_text(bq(response_message), reply_to_message_id=ctx.id)
             else:
                 raise Exception("Không thể lấy thông tin cho địa chỉ IP cung cấp.")
         else:
@@ -57,12 +58,12 @@ async def ip_info_and_score(_, ctx: Message):
                 for ip in ip_addresses
             ]
             await ctx.reply_text(
-                "Tên miền có nhiều địa chỉ IP. Vui lòng chọn một IP để kiểm tra:",
+                bq("Tên miền có nhiều địa chỉ IP. Vui lòng chọn một IP để kiểm tra:"),
                 reply_markup=InlineKeyboardMarkup(buttons),
                 reply_to_message_id=ctx.id
             )
     except Exception as e:
-        error_msg = await ctx.reply_text(f"Lỗi: {str(e)}", reply_to_message_id=ctx.id)
+        error_msg = await ctx.reply_text(bq(f"Lỗi: {str(e)}"), reply_to_message_id=ctx.id)
         await asyncio.sleep(5)  # Đợi 5 giây
         await error_msg.delete()  # Xóa thông báo lỗi
     finally:
@@ -71,7 +72,7 @@ async def ip_info_and_score(_, ctx: Message):
 @app.on_callback_query(filters.regex(r"ip_select_(.+)"))
 async def ip_select_callback(client: Client, callback_query):
     ip_address = callback_query.data.split("_")[-1]
-    await callback_query.message.edit_text("Đang kiểm tra IP đã chọn...")
+    await callback_query.message.edit_text(bq("Đang kiểm tra IP đã chọn..."))
 
     ip_info = get_ip_info(ip_address)
     ip_score, score_description, emoji = get_ip_score(ip_address, IPQUALITYSCORE_API_KEY)
@@ -81,9 +82,9 @@ async def ip_select_callback(client: Client, callback_query):
             f"{ip_info}\n\n"
             f"**Điểm IP**: {ip_score} {emoji} ({score_description})"
         )
-        await callback_query.message.edit_text(response_message)
+        await callback_query.message.edit_text(bq(response_message))
     else:
-        error_msg = await callback_query.message.edit_text("Không thể lấy thông tin cho địa chỉ IP đã chọn.")
+        error_msg = await callback_query.message.edit_text(bq("Không thể lấy thông tin cho địa chỉ IP đã chọn."))
         await asyncio.sleep(5)  # Đợi 5 giây
         await error_msg.delete()  # Xóa thông báo lỗi
 

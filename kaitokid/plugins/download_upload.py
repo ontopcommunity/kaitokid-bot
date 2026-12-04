@@ -29,6 +29,7 @@ from kaitokid.core.decorator import capture_err, new_task
 from kaitokid.helper.http import fetch
 from kaitokid.helper.pyro_progress import humanbytes, progress_for_pyrogram
 from kaitokid.vars import COMMAND_HANDLER, SUDO
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -48,10 +49,10 @@ TIMEOUT_MINUTES = 60  # Thời gian hết hạn là 60 phút
 @app.on_message(filters.command(["getdirect"], COMMAND_HANDLER))
 async def upload(bot, message):
     if message.chat.type not in [enums.ChatType.GROUP, enums.ChatType.SUPERGROUP]:
-        return await message.reply("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng.")
+        return await message.reply(bq("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng."))
     
     if not message.reply_to_message:
-        return await message.reply("Vui lòng trả lời tập tin phương tiện.")
+        return await message.reply(bq("Vui lòng trả lời tập tin phương tiện."))
     
     media = next(
         (media for media in [
@@ -64,9 +65,9 @@ async def upload(bot, message):
     )
     
     if not media:
-        return await message.reply("Loại phương tiện không được hỗ trợ.")
+        return await message.reply(bq("Loại phương tiện không được hỗ trợ."))
     
-    m = await message.reply("Tải tập tin của bạn xuống máy chủ của tôi...")
+    m = await message.reply(bq("Tải tập tin của bạn xuống máy chủ của tôi..."))
     now = time.time()
     dc_id = FileId.decode(media.file_id).dc_id
     fileku = await message.reply_to_message.download(
@@ -113,7 +114,7 @@ async def upload(bot, message):
             await m.edit("Đã xảy ra lỗi khi tải lên file.")
         
     except Exception as e:
-        await bot.send_message(message.chat.id, text=f"Đã xảy ra lỗi!\n\n{e}")
+        await bot.send_message(message.chat.id, text=bq(f"Đã xảy ra lỗi!\n\n{e}"))
         
     finally:
         # Xóa tệp ngay sau khi xử lý
@@ -149,21 +150,21 @@ def generate_random_filename(extension=".ipa"):
 async def upload(bot, message):
     # Kiểm tra nếu tin nhắn không phải là trong nhóm
     if message.chat.type != enums.ChatType.GROUP and message.chat.type != enums.ChatType.SUPERGROUP:
-        return await message.reply("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng.")
+        return await message.reply(bq("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng."))
     
     if not message.reply_to_message:
-        return await message.reply("Vui lòng trả lời tập tin .ipa hoặc .tipa bằng lệnh")
+        return await message.reply(bq("Vui lòng trả lời tập tin .ipa hoặc .tipa bằng lệnh"))
     
     media = message.reply_to_message.document
     if not media or not media.file_name.endswith(('.ipa', '.tipa')):
-        return await message.reply("Chỉ hỗ trợ tệp .ipa hoặc .tipa.")
+        return await message.reply(bq("Chỉ hỗ trợ tệp .ipa hoặc .tipa."))
     
     # Kiểm tra kích thước tập tin
     file_size_mb = media.file_size / (1024 * 1024)  # Kích thước tập tin tính bằng MB
     if file_size_mb > MAX_FILE_SIZE_MB:
-        return await message.reply("Tệp quá lớn. Vui lòng chỉ tải lên các tập tin dưới 1GB.")
+        return await message.reply(bq("Tệp quá lớn. Vui lòng chỉ tải lên các tập tin dưới 1GB."))
     
-    m = await message.reply("Đang tải tập tin của bạn xuống máy chủ xử lý...")
+    m = await message.reply(bq("Đang tải tập tin của bạn xuống máy chủ xử lý..."))
     now = time.time()
     dc_id = FileId.decode(media.file_id).dc_id
     original_file_path = await message.reply_to_message.download(
@@ -275,7 +276,7 @@ async def upload(bot, message):
         # Xử lý lỗi khi chạy lệnh zsign
         await m.edit("Đã xảy ra lỗi khi ký tệp. Vui lòng liên hệ @ontopdz2k9 để báo lỗi.")
     except Exception as e:
-        await bot.send_message(message.chat.id, text="Đã xảy ra lỗi! Vui lòng liên hệ @ontopdz2k9 để báo lỗi.")
+        await bot.send_message(message.chat.id, text=bq("Đã xảy ra lỗi! Vui lòng liên hệ @ontopdz2k9 để báo lỗi."))
     finally:
         # Xóa các file tạm trong trường hợp có lỗi xảy ra
         if os.path.exists(original_file_path):
@@ -287,21 +288,21 @@ async def upload(bot, message):
 async def upload(bot, message):
     # Kiểm tra nếu tin nhắn không phải là trong nhóm
     if message.chat.type != enums.ChatType.GROUP and message.chat.type != enums.ChatType.SUPERGROUP:
-        return await message.reply("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng.")
+        return await message.reply(bq("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng."))
     
     if not message.reply_to_message:
-        return await message.reply("Vui lòng trả lời tập tin .ipa hoặc .tipa bằng lệnh.")
+        return await message.reply(bq("Vui lòng trả lời tập tin .ipa hoặc .tipa bằng lệnh."))
     
     media = message.reply_to_message.document
     if not media or not media.file_name.endswith(('.ipa', '.tipa')):
-        return await message.reply("Chỉ hỗ trợ tệp .ipa hoặc .tipa.")
+        return await message.reply(bq("Chỉ hỗ trợ tệp .ipa hoặc .tipa."))
     
     # Kiểm tra kích thước tập tin
     file_size_mb = media.file_size / (1024 * 1024)  # Kích thước tập tin tính bằng MB
     if file_size_mb > MAX_FILE_SIZE_MB:
-        return await message.reply("Tệp quá lớn. Vui lòng chỉ tải lên các tập tin dưới 1GB.")
+        return await message.reply(bq("Tệp quá lớn. Vui lòng chỉ tải lên các tập tin dưới 1GB."))
     
-    m = await message.reply("Đang tải tập tin của bạn xuống máy chủ xử lý...")
+    m = await message.reply(bq("Đang tải tập tin của bạn xuống máy chủ xử lý..."))
     now = time.time()
     dc_id = FileId.decode(media.file_id).dc_id
     original_file_path = await message.reply_to_message.download(
@@ -359,7 +360,7 @@ async def upload(bot, message):
         await message.reply_document(
             document=output_file_path,
             file_name=signed_file_name,
-            caption=f"Đã nhân bản thành công {original_file_name} thành {signed_file_name}\n\nMỗi lần dùng lệnh nhân bản sẽ luôn tạo ra ứng dụng không bao giờ trùng lặp. Nhấn /donate cho KaitoKid nếu bạn thấy hữu ích nhé."
+            caption=bq(f"Đã nhân bản thành công {original_file_name} thành {signed_file_name}\n\nMỗi lần dùng lệnh nhân bản sẽ luôn tạo ra ứng dụng không bao giờ trùng lặp. Nhấn /donate cho KaitoKid nếu bạn thấy hữu ích nhé.")
         )
 
         # Xoá tin nhắn thông báo
@@ -369,7 +370,7 @@ async def upload(bot, message):
         # Xử lý lỗi khi chạy lệnh zsign
         await m.edit("Đã xảy ra lỗi khi nhân bản. Vui lòng liên hệ @ontopdz2k9 để báo lỗi.")
     except Exception as e:
-        await bot.send_message(message.chat.id, text="Đã xảy ra lỗi! Vui lòng liên hệ @ontopdz2k9 để báo lỗi.")
+        await bot.send_message(message.chat.id, text=bq("Đã xảy ra lỗi! Vui lòng liên hệ @ontopdz2k9 để báo lỗi."))
     finally:
         # Xóa các file tạm trong trường hợp có lỗi xảy ra
         if os.path.exists(original_file_path):
@@ -381,20 +382,20 @@ async def upload(bot, message):
 async def upload(bot, message):
     # Kiểm tra nếu tin nhắn không phải là trong nhóm
     if message.chat.type not in [enums.ChatType.GROUP, enums.ChatType.SUPERGROUP]:
-        return await message.reply("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng.")
+        return await message.reply(bq("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng."))
 
     # Kiểm tra nếu người dùng trả lời tin nhắn có file đính kèm
     if not message.reply_to_message or not message.reply_to_message.document:
-        return await message.reply("Vui lòng trả lời tập tin .ipa hoặc .tipa bằng lệnh.")
+        return await message.reply(bq("Vui lòng trả lời tập tin .ipa hoặc .tipa bằng lệnh."))
 
     media = message.reply_to_message.document
     if not media.file_name.endswith(('.ipa', '.tipa')):
-        return await message.reply("Chỉ hỗ trợ tệp .ipa hoặc .tipa.")
+        return await message.reply(bq("Chỉ hỗ trợ tệp .ipa hoặc .tipa."))
     
     # Kiểm tra kích thước tập tin
     file_size_mb = media.file_size / (1024 * 1024)  # Kích thước tập tin tính bằng MB
     if file_size_mb > MAX_FILE_SIZE_MB:
-        return await message.reply("Tệp quá lớn. Vui lòng chỉ tải lên các tập tin dưới 1GB.")
+        return await message.reply(bq("Tệp quá lớn. Vui lòng chỉ tải lên các tập tin dưới 1GB."))
 
     # Kiểm tra sự tồn tại của các tệp và đường dẫn cần thiết
     required_files = {
@@ -403,10 +404,10 @@ async def upload(bot, message):
     }
     for name, path in required_files.items():
         if not os.path.exists(path):
-            return await message.reply(f"Tệp {name} không tồn tại: {path}")
+            return await message.reply(bq(f"Tệp {name} không tồn tại: {path}"))
 
     # Tải file xuống
-    m = await message.reply("Đang tải tập tin của bạn xuống máy chủ xử lý...")
+    m = await message.reply(bq("Đang tải tập tin của bạn xuống máy chủ xử lý..."))
     now = time.time()
     dc_id = FileId.decode(media.file_id).dc_id
     original_file_path = await message.reply_to_message.download(
@@ -459,7 +460,7 @@ async def upload(bot, message):
         await message.reply_document(
             document=output_file_path,
             file_name=signed_file_name,
-            caption=f"Đã tiêm thành công {media.file_name} thành {signed_file_name}\n\nNhấn /donate cho KaitoKid nếu bạn thấy hữu ích nhé."
+            caption=bq(f"Đã tiêm thành công {media.file_name} thành {signed_file_name}\n\nNhấn /donate cho KaitoKid nếu bạn thấy hữu ích nhé.")
         )
 
         # Xoá tin nhắn thông báo
@@ -477,20 +478,20 @@ async def upload(bot, message):
 async def upload(bot, message):
     # Kiểm tra nếu tin nhắn không phải là trong nhóm
     if message.chat.type not in [enums.ChatType.GROUP, enums.ChatType.SUPERGROUP]:
-        return await message.reply("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng.")
+        return await message.reply(bq("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng."))
 
     # Kiểm tra nếu người dùng trả lời tin nhắn có file đính kèm
     if not message.reply_to_message or not message.reply_to_message.document:
-        return await message.reply("Vui lòng trả lời tập tin .ipa hoặc .tipa bằng lệnh.")
+        return await message.reply(bq("Vui lòng trả lời tập tin .ipa hoặc .tipa bằng lệnh."))
 
     media = message.reply_to_message.document
     if not media.file_name.endswith(('.ipa', '.tipa')):
-        return await message.reply("Chỉ hỗ trợ tệp .ipa hoặc .tipa.")
+        return await message.reply(bq("Chỉ hỗ trợ tệp .ipa hoặc .tipa."))
     
     # Kiểm tra kích thước tập tin
     file_size_mb = media.file_size / (1024 * 1024)  # Kích thước tập tin tính bằng MB
     if file_size_mb > MAX_FILE_SIZE_MB:
-        return await message.reply("Tệp quá lớn. Vui lòng chỉ tải lên các tập tin dưới 1GB.")
+        return await message.reply(bq("Tệp quá lớn. Vui lòng chỉ tải lên các tập tin dưới 1GB."))
 
     # Kiểm tra sự tồn tại của các tệp và đường dẫn cần thiết
     required_files = {
@@ -500,10 +501,10 @@ async def upload(bot, message):
     }
     for name, path in required_files.items():
         if not os.path.exists(path):
-            return await message.reply(f"Tệp {name} không tồn tại: {path}")
+            return await message.reply(bq(f"Tệp {name} không tồn tại: {path}"))
 
     # Tải file xuống
-    m = await message.reply("Đang tải tập tin của bạn xuống máy chủ xử lý...")
+    m = await message.reply(bq("Đang tải tập tin của bạn xuống máy chủ xử lý..."))
     now = time.time()
     dc_id = FileId.decode(media.file_id).dc_id
     original_file_path = await message.reply_to_message.download(
@@ -556,7 +557,7 @@ async def upload(bot, message):
         await message.reply_document(
             document=output_file_path,
             file_name=signed_file_name,
-            caption=f"Đã tiêm thành công {media.file_name} thành {signed_file_name}\n\nNhấn /donate cho KaitoKid nếu bạn thấy hữu ích nhé."
+            caption=bq(f"Đã tiêm thành công {media.file_name} thành {signed_file_name}\n\nNhấn /donate cho KaitoKid nếu bạn thấy hữu ích nhé.")
         )
 
         # Xoá tin nhắn thông báo
@@ -575,27 +576,27 @@ async def upload(bot, message):
 async def upload(bot, message):
     # Kiểm tra nếu tin nhắn không phải là trong nhóm
     if message.chat.type not in [enums.ChatType.GROUP, enums.ChatType.SUPERGROUP]:
-        return await message.reply("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng.")
+        return await message.reply(bq("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng."))
 
     # Kiểm tra nếu người dùng trả lời tin nhắn có file đính kèm
     if not message.reply_to_message or not message.reply_to_message.document:
-        return await message.reply("Vui lòng trả lời tập tin .ipa hoặc .tipa bằng lệnh.")
+        return await message.reply(bq("Vui lòng trả lời tập tin .ipa hoặc .tipa bằng lệnh."))
 
     media = message.reply_to_message.document
     if not media.file_name.endswith(('.ipa', '.tipa')):
-        return await message.reply("Chỉ hỗ trợ tệp .ipa hoặc .tipa.")
+        return await message.reply(bq("Chỉ hỗ trợ tệp .ipa hoặc .tipa."))
 
     # Kiểm tra kích thước tập tin
     file_size_mb = media.file_size / (1024 * 1024)  # Kích thước tập tin tính bằng MB
     if file_size_mb > MAX_FILE_SIZE_MB:
-        return await message.reply("Tệp quá lớn. Vui lòng chỉ tải lên các tập tin dưới 1GB.")
+        return await message.reply(bq("Tệp quá lớn. Vui lòng chỉ tải lên các tập tin dưới 1GB."))
 
     # Kiểm tra sự tồn tại của dylib
     if not os.path.exists(EXTENSIONFIX_PATH):
-        return await message.reply(f"Tệp EXTENSIONFIX không tồn tại: {EXTENSIONFIX_PATH}")
+        return await message.reply(bq(f"Tệp EXTENSIONFIX không tồn tại: {EXTENSIONFIX_PATH}"))
 
     # Tải file xuống
-    m = await message.reply("Đang tải tập tin của bạn xuống máy chủ xử lý...")
+    m = await message.reply(bq("Đang tải tập tin của bạn xuống máy chủ xử lý..."))
     now = time.time()
     dc_id = FileId.decode(media.file_id).dc_id
     original_file_path = await message.reply_to_message.download(
@@ -643,7 +644,7 @@ async def upload(bot, message):
         await message.reply_document(
             document=output_file_path,
             file_name=signed_file_name,
-            caption=f"Đã tiêm thành công {media.file_name} thành {signed_file_name}\n\nNhấn /donate cho KaitoKid nếu bạn thấy hữu ích nhé."
+            caption=bq(f"Đã tiêm thành công {media.file_name} thành {signed_file_name}\n\nNhấn /donate cho KaitoKid nếu bạn thấy hữu ích nhé.")
         )
 
         # Xoá tin nhắn thông báo
@@ -661,7 +662,7 @@ async def upload(bot, message):
 @capture_err
 @new_task
 async def download(client, message):
-    pesan = await message.reply_text("Đang xử lý...", quote=True)
+    pesan = await message.reply_text(bq("Đang xử lý..."), quote=True)
     if message.reply_to_message is not None:
         # Trường hợp trả lời vào một tệp
         start_t = datetime.now()
@@ -782,5 +783,5 @@ async def download(client, message):
 @new_task
 async def getinstall(_, message):
     await message.reply(
-        f"Chứng chỉ thu hồi rồi, chờ chứng chỉ mới đi đồng chí.👌"
+        bq(f"Chứng chỉ thu hồi rồi, chờ chứng chỉ mới đi đồng chí.👌")
     )

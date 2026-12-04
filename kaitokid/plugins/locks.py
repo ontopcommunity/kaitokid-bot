@@ -9,7 +9,7 @@ from pyrogram.types import ChatPermissions
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.core.decorator.permissions import adminsOnly, list_admins
-from kaitokid.helper.functions import get_urls_from_text
+from kaitokid.helper.functions import get_urls_from_text, bq
 from kaitokid.vars import COMMAND_HANDLER, SUDO
 
 LOGGER = getLogger("KaitoKid")
@@ -105,10 +105,10 @@ async def current_chat_permissions(chat_id):
 async def tg_lock(message, permissions: list, perm: str, lock: bool):
     if lock:
         if perm not in permissions:
-            return await message.reply_text("Already locked.")
+            return await message.reply_text(bq("Already locked."))
         permissions.remove(perm)
     elif perm in permissions:
-        return await message.reply_text("Already Unlocked.")
+        return await message.reply_text(bq("Already Unlocked."))
     else:
         permissions.append(perm)
 
@@ -118,24 +118,24 @@ async def tg_lock(message, permissions: list, perm: str, lock: bool):
         await app.set_chat_permissions(message.chat.id, ChatPermissions(**permissions))
     except ChatNotModified:
         return await message.reply_text(
-            "To unlock this, you have to unlock 'messages' first."
+            bq("To unlock this, you have to unlock 'messages' first.")
         )
 
-    await message.reply_text(("Locked." if lock else "Unlocked."))
+    await message.reply_text((bq("Locked." if lock else "Unlocked.")))
 
 
 @app.on_message(filters.command(["lock", "unlock"], COMMAND_HANDLER) & ~filters.private)
 @adminsOnly("can_restrict_members")
 async def locks_func(_, message):
     if len(message.command) != 2:
-        return await message.reply_msg(incorrect_parameters)
+        return await message.reply_msg(bq(incorrect_parameters))
 
     chat_id = message.chat.id
     parameter = message.text.strip().split(None, 1)[1].lower()
     state = message.command[0].lower()
 
     if parameter not in data and parameter != "all":
-        return await message.reply_text(incorrect_parameters)
+        return await message.reply_text(bq(incorrect_parameters))
 
     permissions = await current_chat_permissions(chat_id)
 
@@ -144,10 +144,10 @@ async def locks_func(_, message):
     elif parameter == "all" and state == "lock":
         try:
             await app.set_chat_permissions(chat_id, ChatPermissions(all_perms=False))
-            await message.reply_text(f"Locked Everything in {message.chat.title}")
+            await message.reply_text(bq(f"Locked Everything in {message.chat.title}"))
         except ChatAdminRequired:
             await message.reply_msg(
-                "Give me proper admin permission to use this command."
+                bq("Give me proper admin permission to use this command.")
             )
 
     elif parameter == "all" and state == "unlock":
@@ -158,10 +158,10 @@ async def locks_func(_, message):
                     all_perms=True,
                 ),
             )
-            await message.reply(f"Unlocked Everything in {message.chat.title}")
+            await message.reply(bq(f"Unlocked Everything in {message.chat.title}"))
         except ChatAdminRequired:
             await message.reply_msg(
-                "Give me full admin permission to use this command."
+                bq("Give me full admin permission to use this command.")
             )
 
 
@@ -171,10 +171,10 @@ async def locktypes(_, message):
     permissions = await current_chat_permissions(message.chat.id)
 
     if not permissions:
-        return await message.reply_text("No Permissions.")
+        return await message.reply_text(bq("No Permissions."))
 
     perms = "".join(f"__**{i}**__\n" for i in permissions)
-    await message.reply_text(perms)
+    await message.reply_text(bq(perms))
 
 
 @app.on_message(filters.text & filters.group, group=69)
@@ -196,6 +196,6 @@ async def url_detector(_, message):
                 await message.delete_msg()
             except Exception:
                 await message.reply_msg(
-                    "This message contains a URL, "
-                    + "but i don't have enough permissions to delete it"
+                    bq("This message contains a URL, "
+                    + "but i don't have enough permissions to delete it")
                 )

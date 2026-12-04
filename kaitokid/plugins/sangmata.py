@@ -15,6 +15,7 @@ from kaitokid import app
 from kaitokid.core.decorator.permissions import adminsOnly
 from kaitokid.helper.localization import use_chat_lang
 from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -86,7 +87,7 @@ async def cek_mataa(_, ctx: Message, strings):
             ctx.from_user.last_name,
         )
     if msg != "":
-        await ctx.reply_msg(msg, quote=False)
+        await ctx.reply_msg(bq(msg), quote=False)
 
 
 @app.on_message(
@@ -100,21 +101,21 @@ async def cek_mataa(_, ctx: Message, strings):
 async def set_mataa(_, ctx: Message, strings):
     if len(ctx.command) == 1:
         return await ctx.reply_msg(
-            strings("set_sangmata_help").format(cmd=ctx.command[0]), del_in=6
+            bq(strings("set_sangmata_help").format(cmd=ctx.command[0])), del_in=6
         )
     if ctx.command[1] == "on":
         cekset = await is_sangmata_on(ctx.chat.id)
         if cekset:
-            await ctx.reply_msg(strings("sangmata_already_on"))
+            await ctx.reply_msg(bq(strings("sangmata_already_on")))
         else:
             await sangmata_on(ctx.chat.id)
-            await ctx.reply_msg(strings("sangmata_enabled"))
+            await ctx.reply_msg(bq(strings("sangmata_enabled")))
     elif ctx.command[1] == "off":
         cekset = await is_sangmata_on(ctx.chat.id)
         if not cekset:
-            await ctx.reply_msg(strings("sangmata_already_off"))
+            await ctx.reply_msg(bq(strings("sangmata_already_off")))
         else:
             await sangmata_off(ctx.chat.id)
-            await ctx.reply_msg(strings("sangmata_disabled"))
+            await ctx.reply_msg(bq(strings("sangmata_disabled")))
     else:
-        await ctx.reply_msg(strings("wrong_param"), del_in=6)
+        await ctx.reply_msg(bq(strings("wrong_param")), del_in=6)

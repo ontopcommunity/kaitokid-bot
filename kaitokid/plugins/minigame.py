@@ -26,7 +26,7 @@ from pyrogram.types import (
 from database import game_db
 from kaitokid import app
 from kaitokid.core.decorator import new_task
-from kaitokid.helper.functions import get_sender
+from kaitokid.helper.functions import get_sender, bq
 from kaitokid.vars import COMMAND_HANDLER, SUDO
 
 LOGGER = getLogger("KaitoKid")
@@ -213,14 +213,14 @@ def _roll_tx():
 async def _play_tx(message: Message, uid: int, name: str, choice: str, amount: int):
     if amount < MIN_BET:
         await message.reply_text(
-            f"Cược tối thiểu là <b>{_fmt(MIN_BET)}</b>.",
+            bq(f"Cược tối thiểu là <b>{_fmt(MIN_BET)}</b>."),
             quote=True,
         )
         return
     bal, refilled = await _ensure_playable(uid)
     if not _is_owner(uid) and amount > bal:
         await message.reply_text(
-            f"Không đủ số dư! Bạn có {_fmt_bal(uid, bal)}, cược tối đa {_fmt_bal(uid, bal)}.",
+            bq(f"Không đủ số dư! Bạn có {_fmt_bal(uid, bal)}, cược tối đa {_fmt_bal(uid, bal)}."),
             quote=True,
         )
         return
@@ -255,7 +255,7 @@ async def _play_tx(message: Message, uid: int, name: str, choice: str, amount: i
         f"Số dư mới: <b>{_fmt_bal(uid, new)}</b>{refill_txt}"
         "</blockquote>"
     )
-    await message.reply_text(text, reply_markup=_tx_kb(uid, "after"), quote=True)
+    await message.reply_text(bq(text), reply_markup=_tx_kb(uid, "after"), quote=True)
 
 
 @app.on_message(filters.command(["tx"], COMMAND_HANDLER))
@@ -277,13 +277,13 @@ async def tx_cmd(client, message: Message):
         choice = "tai" if choice in ("tai", "tài") else "xiu"
         amount = _parse_amount(args[1], bal)
         if amount is None:
-            await message.reply_text("Số tiền cược không hợp lệ.", quote=True)
+            await message.reply_text(bq("Số tiền cược không hợp lệ."), quote=True)
             return
         await _play_tx(message, uid, name, choice, amount)
         return
     # /tx không tham số: hiện hướng dẫn + chọn cửa
     await message.reply_text(
-        _tx_help_text(uid, bal, name), reply_markup=_tx_kb(uid, "choice"), quote=True
+        bq(_tx_help_text(uid, bal, name)), reply_markup=_tx_kb(uid, "choice"), quote=True
     )
 
 
@@ -419,7 +419,7 @@ async def bc_cmd(client, message: Message):
     key = (message.chat.id, uid)
     BC_SESSIONS[key] = {"bets": {}, "chip": BC_CHIPS[0], "msg_id": None, "start_bal": bal, "name": name}
     sent = await message.reply_text(
-        _bc_text(uid, {}, BC_CHIPS[0], bal, name),
+        bq(_bc_text(uid, {}, BC_CHIPS[0], bal, name)),
         reply_markup=_bc_kb(uid, {}, BC_CHIPS[0]),
         quote=True,
     )
@@ -563,12 +563,12 @@ async def noitu_cmd(client, message: Message):
         if sess:
             bal = await game_db.get_balance(uid)
             await message.reply_text(
-                f"🔤 Dừng nối từ. Chuỗi đúng liên tiếp: <b>{sess['streak']}</b>. "
-                f"Số dư: <b>{_fmt_bal(uid, bal)}</b>.",
+                bq(f"🔤 Dừng nối từ. Chuỗi đúng liên tiếp: <b>{sess['streak']}</b>. "
+                f"Số dư: <b>{_fmt_bal(uid, bal)}</b>."),
                 quote=True,
             )
         else:
-            await message.reply_text("Bạn không có ván nối từ nào đang chơi.", quote=True)
+            await message.reply_text(bq("Bạn không có ván nối từ nào đang chơi."), quote=True)
         return
     bal, _ = await _ensure_playable(uid)
     key = (message.chat.id, uid)
@@ -598,7 +598,7 @@ async def _noitu_play(client, message: Message, uid: int, raw: str):
     if time.time() - sess["ts"] > NT_TIMEOUT:
         NT_SESSIONS.pop(key, None)
         await message.reply_text(
-            "🔤 Ván nối từ đã hết hạn (5 phút không chơi). Gõ /noitu để chơi lại.",
+            bq("🔤 Ván nối từ đã hết hạn (5 phút không chơi). Gõ /noitu để chơi lại."),
             quote=True,
         )
         return True
@@ -739,7 +739,7 @@ async def lucky_cmd(client, message: Message):
         return
     bal, _ = await _ensure_playable(uid)
     await message.reply_text(
-        _lucky_menu_text(uid, bal, name), reply_markup=_lucky_kb(uid), quote=True
+        bq(_lucky_menu_text(uid, bal, name)), reply_markup=_lucky_kb(uid), quote=True
     )
 
 
@@ -845,7 +845,7 @@ async def menu_cmd(client, message: Message):
     if uid is None:
         return
     bal, _ = await _ensure_playable(uid)
-    await message.reply_text(_menu_text(uid, bal, name), reply_markup=_menu_kb(uid), quote=True)
+    await message.reply_text(bq(_menu_text(uid, bal, name)), reply_markup=_menu_kb(uid), quote=True)
 
 
 @app.on_callback_query(filters.regex(r"^mg:"))
@@ -946,7 +946,7 @@ async def bxh_cmd(client, message: Message):
     uid, name = get_sender(message)
     if uid is None:
         return
-    await message.reply_text(await _bxh_text(client, uid), quote=True)
+    await message.reply_text(bq(await _bxh_text(client, uid)), quote=True)
 
 
 @app.on_message(filters.command(["sodu", "balance"], COMMAND_HANDLER))
@@ -993,7 +993,7 @@ async def gift_cmd(client, message: Message):
                 target_id = u.id
             except Exception:
                 await message.reply_text(
-                    f"Không tìm thấy người chơi @{raw}.", quote=True
+                    bq(f"Không tìm thấy người chơi @{raw}."), quote=True
                 )
                 return
         amount_txt = args[1]
@@ -1006,18 +1006,18 @@ async def gift_cmd(client, message: Message):
         )
         return
     if target_id is None:
-        await message.reply_text("Không xác định được người nhận.", quote=True)
+        await message.reply_text(bq("Không xác định được người nhận."), quote=True)
         return
     bal, _ = await _ensure_playable(uid)
     amount = _parse_amount(amount_txt, bal)
     if amount is None:
-        await message.reply_text("Số tiền tặng không hợp lệ.", quote=True)
+        await message.reply_text(bq("Số tiền tặng không hợp lệ."), quote=True)
         return
     ok, reason, sender_new, receiver_new = await game_db.transfer(
         uid, target_id, amount, is_owner=_is_owner(uid)
     )
     if not ok:
-        await message.reply_text(f"❌ {reason} Số dư của bạn: {_fmt_bal(uid, bal)}.", quote=True)
+        await message.reply_text(bq(f"❌ {reason} Số dư của bạn: {_fmt_bal(uid, bal)}."), quote=True)
         return
     recv_name = await _resolve_name(client, target_id)
     await message.reply_text(
@@ -1046,30 +1046,30 @@ async def game_input_watcher(client, message: Message):
         bal, _ = await _ensure_playable(uid)
         amount = _parse_amount(message.text, bal)
         if amount is None:
-            await message.reply_text("Số tiền không hợp lệ, ván đã hủy.", quote=True)
+            await message.reply_text(bq("Số tiền không hợp lệ, ván đã hủy."), quote=True)
             return
         if amount < MIN_BET:
             await message.reply_text(
-                f"Cược tối thiểu là <b>{_fmt(MIN_BET)}</b>.",
+                bq(f"Cược tối thiểu là <b>{_fmt(MIN_BET)}</b>."),
                 quote=True,
             )
             return
         if pend["game"] == "tx":
             sess = TX_SESSIONS.get(key)
             if not sess or not sess.get("choice"):
-                await message.reply_text("Ván tài xỉu đã hết hạn, gõ /tx để chơi lại.", quote=True)
+                await message.reply_text(bq("Ván tài xỉu đã hết hạn, gõ /tx để chơi lại."), quote=True)
                 return
             TX_SESSIONS.pop(key, None)
             await _play_tx(message, uid, name, sess["choice"], amount)
         else:
             sess = BC_SESSIONS.get(key)
             if not sess:
-                await message.reply_text("Ván bầu cua đã hết hạn, gõ /bc để chơi lại.", quote=True)
+                await message.reply_text(bq("Ván bầu cua đã hết hạn, gõ /bc để chơi lại."), quote=True)
                 return
             sess["chip"] = amount
             await message.reply_text(
-                f"✏️ Mức cược đã đặt thành <b>{_fmt(amount)}</b>. "
-                "Bấm vào các ô để đặt cược.",
+                bq(f"✏️ Mức cược đã đặt thành <b>{_fmt(amount)}</b>. "
+                "Bấm vào các ô để đặt cược."),
                 quote=True,
             )
         return

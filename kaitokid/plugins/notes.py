@@ -14,7 +14,7 @@ from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.core.decorator.permissions import adminsOnly, member_permissions
 from kaitokid.core.keyboard import ikb
-from kaitokid.helper.functions import extract_text_and_keyb, extract_urls
+from kaitokid.helper.functions import extract_text_and_keyb, extract_urls, bq
 from kaitokid.vars import COMMAND_HANDLER
 
 __MODULE__ = "GhiChú"
@@ -43,13 +43,13 @@ async def save_notee(_, message):
     try:
         if len(message.command) < 2 or not message.reply_to_message:
             await message.reply_msg(
-                "**Usage:**\nTrả lời tin nhắn bằng /save [NOTE_NAME] để lưu một ghi chú mới."
+                bq("**Usage:**\nTrả lời tin nhắn bằng /save [NOTE_NAME] để lưu một ghi chú mới.")
             )
         else:
             text = message.text.markdown
             name = text.split(None, 1)[1].strip()
             if not name:
-                return await message.reply_msg("**Sử dụng**\n__/save [Tên_ghi_chú]__")
+                return await message.reply_msg(bq("**Sử dụng**\n__/save [Tên_ghi_chú]__"))
             replied_message = message.reply_to_message
             text = name.split(" ", 1)
             if len(text) > 1:
@@ -108,10 +108,10 @@ async def save_notee(_, message):
             prefix = message.text.split()[0][0]
             chat_id = message.chat.id
             await save_note(chat_id, name, note)
-            await message.reply_msg(f"__**Đã lưu ghi chú {name}.**__")
+            await message.reply_msg(bq(f"__**Đã lưu ghi chú {name}.**__"))
     except UnboundLocalError:
         return await message.reply_text(
-            "**Tin nhắn đã trả lời không thể truy cập được.\n`Chuyển tiếp tin nhắn và thử lại`**"
+            bq("**Tin nhắn đã trả lời không thể truy cập được.\n`Chuyển tiếp tin nhắn và thử lại`**")
         )
 
 
@@ -122,12 +122,12 @@ async def get_notes(_, message):
     _notes = await get_note_names(chat_id)
 
     if not _notes:
-        return await message.reply("**Không có ghi chú nào trong cuộc trò chuyện này.**")
+        return await message.reply(bq("**Không có ghi chú nào trong cuộc trò chuyện này.**"))
     _notes.sort()
     msg = f"Danh sách ghi chú trong nhóm {message.chat.title} - {message.chat.id}\n"
     for note in _notes:
         msg += f"**-** `{note}`\n"
-    await message.reply(msg)
+    await message.reply(bq(msg))
 
 
 @app.on_message(filters.regex(r"^#.+") & filters.text & ~filters.private)
@@ -163,7 +163,7 @@ async def get_one_note(_, message):
             message = replied_message
     if type == "text":
         await message.reply_text(
-            text=data,
+            text=bq(data),
             reply_markup=keyb,
             disable_web_page_preview=True,
         )
@@ -174,25 +174,25 @@ async def get_one_note(_, message):
     if type == "animation":
         await message.reply_animation(
             animation=file_id,
-            caption=data,
+            caption=bq(data),
             reply_markup=keyb,
         )
     if type == "photo":
         await message.reply_photo(
             photo=file_id,
-            caption=data,
+            caption=bq(data),
             reply_markup=keyb,
         )
     if type == "document":
         await message.reply_document(
             document=file_id,
-            caption=data,
+            caption=bq(data),
             reply_markup=keyb,
         )
     if type == "video":
         await message.reply_video(
             video=file_id,
-            caption=data,
+            caption=bq(data),
             reply_markup=keyb,
         )
     if type == "video_note":
@@ -202,7 +202,7 @@ async def get_one_note(_, message):
     if type == "audio":
         await message.reply_audio(
             audio=file_id,
-            caption=data,
+            caption=bq(data),
             reply_markup=keyb,
         )
     if type == "voice":
@@ -219,19 +219,19 @@ async def get_one_note(_, message):
 @adminsOnly("can_change_info")
 async def del_note(_, message):
     if len(message.command) < 2:
-        return await message.reply_msg("**Cách sử dụng**\n__/delete [NOTE_NAME]__")
+        return await message.reply_msg(bq("**Cách sử dụng**\n__/delete [NOTE_NAME]__"))
     name = message.text.split(None, 1)[1].strip()
     if not name:
-        return await message.reply_msg("**Cách sử dụng**\n__/delete [NOTE_NAME]__")
+        return await message.reply_msg(bq("**Cách sử dụng**\n__/delete [NOTE_NAME]__"))
 
     prefix = message.text.split()[0][0]
     chat_id = message.chat.id
 
     deleted = await delete_note(chat_id, name)
     if deleted:
-        await message.reply_msg(f"**Ghi chú đã xóa {name} thành công.**")
+        await message.reply_msg(bq(f"**Ghi chú đã xóa {name} thành công.**"))
     else:
-        await message.reply_msg("**Không có ghi chú như vậy.**")
+        await message.reply_msg(bq("**Không có ghi chú như vậy.**"))
 
 
 @app.on_message(filters.command("deleteall", COMMAND_HANDLER) & ~filters.private)
@@ -239,7 +239,7 @@ async def del_note(_, message):
 async def delete_all(_, message):
     _notes = await get_note_names(message.chat.id)
     if not _notes:
-        return await message.reply_text("**Không có ghi chú nào trong cuộc trò chuyện này.**")
+        return await message.reply_text(bq("**Không có ghi chú nào trong cuộc trò chuyện này.**"))
     keyboard = InlineKeyboardMarkup(
         [
             [
@@ -249,7 +249,7 @@ async def delete_all(_, message):
         ]
     )
     await message.reply_text(
-        "**Bạn có chắc chắn muốn xóa tất cả ghi chú trong cuộc trò chuyện này mãi mãi không?.**",
+        bq("**Bạn có chắc chắn muốn xóa tất cả ghi chú trong cuộc trò chuyện này mãi mãi không?.**"),
         reply_markup=keyboard,
     )
 

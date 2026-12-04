@@ -37,7 +37,7 @@ from pyrogram.types import (
 
 from kaitokid import app
 from kaitokid.core.decorator import new_task
-from kaitokid.helper.functions import get_sender
+from kaitokid.helper.functions import get_sender, bq
 from kaitokid.vars import COMMAND_HANDLER, SUDO
 
 LOGGER = getLogger("KaitoKid")
@@ -276,7 +276,7 @@ async def _poll_tx(chat_id: int, content: str, since, kind: str, sid: str,
                     f"🆔 Mã GD: <code>{html.escape(str(tx.get('transactionID') or ''))}</code></blockquote>"
                 )
             try:
-                await app.send_message(chat_id, text)
+                await app.send_message(chat_id, bq(text))
             except Exception as e:
                 LOGGER.debug(f"Không gửi được tin báo GD: {e}")
             return
@@ -323,7 +323,7 @@ async def donate_cmd(client, message: Message):
     try:
         buf = io.BytesIO(png)
         buf.name = "qr.png"
-        await message.reply_photo(photo=buf, caption=DONATE_CAPTION)
+        await message.reply_photo(photo=buf, caption=bq(DONATE_CAPTION))
     except Exception as e:
         LOGGER.warning(f"Không gửi được QR donate: {e}")
         return
@@ -366,7 +366,7 @@ async def taogd_cmd(client, message: Message):
     try:
         buf = io.BytesIO(png)
         buf.name = "qr.png"
-        await message.reply_photo(photo=buf, caption=caption, reply_markup=kb)
+        await message.reply_photo(photo=buf, caption=bq(caption), reply_markup=kb)
     except Exception as e:
         LOGGER.warning(f"Không gửi được QR taogd: {e}")
         return

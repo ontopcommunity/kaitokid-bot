@@ -13,6 +13,7 @@ from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.vars import COMMAND_HANDLER
 import matplotlib
+from kaitokid.helper.functions import bq
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import gc
@@ -269,20 +270,20 @@ def get_file_extension(audio_object: Union[Audio, Document]) -> str:
 @capture_err
 async def phantichnhac_command(_, ctx: Message):
     if active_session_lock.locked():
-        await ctx.reply("⚠️ Đang có một phiên phân tích chạy, vui lòng đợi!", quote=True)
+        await ctx.reply(bq("⚠️ Đang có một phiên phân tích chạy, vui lòng đợi!"), quote=True)
         return
 
     async with active_session_lock:
         if ctx.chat.type == ChatType.PRIVATE:
-            await ctx.reply("⚠️ Lệnh này chỉ được dùng trong nhóm!", quote=True)
+            await ctx.reply(bq("⚠️ Lệnh này chỉ được dùng trong nhóm!"), quote=True)
             return
             
         audio_obj = get_audio_from_message(ctx)
         if not audio_obj:
-            await ctx.reply("Vui lòng gửi kèm hoặc trả lời một tệp âm thanh!", quote=True)
+            await ctx.reply(bq("Vui lòng gửi kèm hoặc trả lời một tệp âm thanh!"), quote=True)
             return
 
-        msg = await ctx.reply("Đang chuẩn bị phân tích...", quote=True)
+        msg = await ctx.reply(bq("Đang chuẩn bị phân tích..."), quote=True)
         file_path, output_image = None, None
         
         try:
@@ -316,7 +317,7 @@ async def phantichnhac_command(_, ctx: Message):
             if output_image:
                 await ctx.reply_photo(
                     photo=output_image,
-                    caption=info,
+                    caption=bq(info),
                     reply_to_message_id=ctx.id
                 )
                 await msg.delete()

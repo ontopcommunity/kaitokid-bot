@@ -6,6 +6,7 @@ from pyrogram import filters
 from kaitokid import app
 from kaitokid.vars import COMMAND_HANDLER
 from datetime import datetime
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -53,7 +54,7 @@ async def weather_command(client, message):
                 response_messages.append(f"⚠️ Không tìm thấy tọa độ cho thành phố: {city}")
 
         response_messages.append("🌍 Bạn có thể nhập tên thành phố để xem thời tiết nơi khác.")
-        await message.reply("\n\n".join(response_messages))
+        await message.reply(bq("\n\n".join(response_messages)))
         return
 
     # Tìm kiếm thời tiết cho thành phố cụ thể
@@ -62,11 +63,11 @@ async def weather_command(client, message):
         weather_data = await get_weather(lat, lon)
         if weather_data:
             weather_message = format_weather_message(city, weather_data)
-            await message.reply(weather_message)
+            await message.reply(bq(weather_message))
         else:
-            await message.reply("⚠️ Không tìm thấy thông tin thời tiết cho thành phố này. Vui lòng thử lại.")
+            await message.reply(bq("⚠️ Không tìm thấy thông tin thời tiết cho thành phố này. Vui lòng thử lại."))
     else:
-        await message.reply("⚠️ Không tìm thấy tọa độ cho thành phố này.")
+        await message.reply(bq("⚠️ Không tìm thấy tọa độ cho thành phố này."))
 
 # Hàm định dạng thông tin thời tiết để gửi về
 def format_weather_message(city, data):

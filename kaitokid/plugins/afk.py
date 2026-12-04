@@ -1,3 +1,4 @@
+import html
 import re
 import time
 import logging
@@ -12,6 +13,7 @@ from kaitokid.core.decorator.permissions import adminsOnly
 from kaitokid.helper import get_readable_time2
 from kaitokid.helper.localization import use_chat_lang
 from utils import put_cleanmode
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -29,7 +31,7 @@ Chỉ cần gõ gì đó trong nhóm để xóa trạng thái AFK.</blockquote>
 @use_chat_lang()
 async def active_afk(_, ctx: Message, strings):
     if ctx.sender_chat:
-        return await ctx.reply_msg(strings("no_channel"), del_in=6)
+        return await ctx.reply_msg(bq(strings("no_channel")), del_in=6)
     user_id = ctx.from_user.id
     verifier, reasondb = await is_afk(user_id)
     if verifier:
@@ -44,59 +46,59 @@ async def active_afk(_, ctx: Message, strings):
                 send = (
                     await ctx.reply_animation(
                         data,
-                        caption=strings("on_afk_msg_no_r").format(
+                        caption=bq(strings("on_afk_msg_no_r").format(
                             usr=ctx.from_user.mention, id=ctx.from_user.id, tm=seenago
-                        ),
+                        )),
                     )
                     if str(reasonafk) == "None"
                     else await ctx.reply_animation(
                         data,
-                        caption=strings("on_afk_msg_with_r").format(
+                        caption=bq(strings("on_afk_msg_with_r").format(
                             usr=ctx.from_user.mention,
                             id=ctx.from_user.id,
                             tm=seenago,
                             reas=reasonafk,
-                        ),
+                        )),
                     )
                 )
             elif afktype == "photo":
                 send = (
                     await ctx.reply_photo(
                         photo=f"downloads/{user_id}.jpg",
-                        caption=strings("on_afk_msg_no_r").format(
+                        caption=bq(strings("on_afk_msg_no_r").format(
                             usr=ctx.from_user.mention, id=ctx.from_user.id, tm=seenago
-                        ),
+                        )),
                     )
                     if str(reasonafk) == "None"
                     else await ctx.reply_photo(
                         photo=f"downloads/{user_id}.jpg",
-                        caption=strings("on_afk_msg_with_r").format(
+                        caption=bq(strings("on_afk_msg_with_r").format(
                             usr=ctx.from_user.first_name, tm=seenago, reas=reasonafk
-                        ),
+                        )),
                     )
                 )
             elif afktype == "text":
                 send = await ctx.reply_text(
-                    strings("on_afk_msg_no_r").format(
+                    bq(strings("on_afk_msg_no_r").format(
                         usr=ctx.from_user.mention, id=ctx.from_user.id, tm=seenago
-                    ),
+                    )),
                     disable_web_page_preview=True,
                 )
             elif afktype == "text_reason":
                 send = await ctx.reply_text(
-                    strings("on_afk_msg_with_r").format(
+                    bq(strings("on_afk_msg_with_r").format(
                         usr=ctx.from_user.mention,
                         id=ctx.from_user.id,
                         tm=seenago,
                         reas=reasonafk,
-                    ),
+                    )),
                     disable_web_page_preview=True,
                 )
         except Exception:
             send = await ctx.reply_text(
-                strings("is_online").format(
+                bq(strings("is_online").format(
                     usr=ctx.from_user.first_name, id=ctx.from_user.id
-                ),
+                )),
                 disable_web_page_preview=True,
             )
         await put_cleanmode(ctx.chat.id, send.id)
@@ -192,9 +194,19 @@ async def active_afk(_, ctx: Message, strings):
         }
 
     await add_afk(user_id, details)
-    send = await ctx.reply_msg(
-        strings("now_afk").format(usr=ctx.from_user.mention, id=ctx.from_user.id)
-    )
+    # Dùng /afk kèm lý do thì tin xác nhận hiện luôn lý do đó.
+    if details.get("reason"):
+        send = await ctx.reply_msg(
+            bq(strings("now_afk_with_r").format(
+                usr=ctx.from_user.mention,
+                id=ctx.from_user.id,
+                reas=html.escape(details["reason"]),
+            ))
+        )
+    else:
+        send = await ctx.reply_msg(
+            bq(strings("now_afk").format(usr=ctx.from_user.mention, id=ctx.from_user.id))
+        )
     await put_cleanmode(ctx.chat.id, send.id)
 
 
@@ -206,19 +218,19 @@ async def afk_state(_, ctx: Message, strings):
         return
     if len(ctx.command) == 1:
         return await ctx.reply_msg(
-            strings("afkdel_help").format(cmd=ctx.command[0]), del_in=6
+            bq(strings("afkdel_help").format(cmd=ctx.command[0])), del_in=6
         )
     chat_id = ctx.chat.id
     state = ctx.text.split(None, 1)[1].strip()
     state = state.lower()
     if state == "enable":
         await cleanmode_on(chat_id)
-        await ctx.reply_msg(strings("afkdel_enable"))
+        await ctx.reply_msg(bq(strings("afkdel_enable")))
     elif state == "disable":
         await cleanmode_off(chat_id)
-        await ctx.reply_msg(strings("afkdel_disable"))
+        await ctx.reply_msg(bq(strings("afkdel_disable")))
     else:
-        await ctx.reply_msg(strings("afkdel_help").format(cmd=ctx.command[0]), del_in=6)
+        await ctx.reply_msg(bq(strings("afkdel_help").format(cmd=ctx.command[0])), del_in=6)
 
 
 # Detect user that AFK based on Yukki Repo
@@ -274,31 +286,31 @@ async def afk_watcher_func(self: Client, ctx: Message, strings):
                 if str(reasonafk) == "None":
                     send = await ctx.reply_animation(
                         data,
-                        caption=strings("on_afk_msg_no_r").format(
+                        caption=bq(strings("on_afk_msg_no_r").format(
                             usr=user_name, id=userid, tm=seenago
-                        ),
+                        )),
                     )
                 else:
                     send = await ctx.reply_animation(
                         data,
-                        caption=strings("on_afk_msg_with_r").format(
+                        caption=bq(strings("on_afk_msg_with_r").format(
                             usr=user_name, id=userid, tm=seenago, reas=reasonafk
-                        ),
+                        )),
                     )
             if afktype == "photo":
                 if str(reasonafk) == "None":
                     send = await ctx.reply_photo(
                         photo=f"downloads/{userid}.jpg",
-                        caption=strings("on_afk_msg_no_r").format(
+                        caption=bq(strings("on_afk_msg_no_r").format(
                             usr=user_name, id=userid, tm=seenago
-                        ),
+                        )),
                     )
                 else:
                     send = await ctx.reply_photo(
                         photo=f"downloads/{userid}.jpg",
-                        caption=strings("on_afk_msg_with_r").format(
+                        caption=bq(strings("on_afk_msg_with_r").format(
                             usr=user_name, id=userid, tm=seenago, reas=reasonafk
-                        ),
+                        )),
                     )
         except:
             msg += strings("is_online").format(usr=user_name, id=userid)
@@ -331,41 +343,41 @@ async def afk_watcher_func(self: Client, ctx: Message, strings):
                         if str(reasonafk) == "None":
                             send = await ctx.reply_animation(
                                 data,
-                                caption=strings("is_afk_msg_no_r").format(
+                                caption=bq(strings("is_afk_msg_no_r").format(
                                     usr=replied_first_name,
                                     id=replied_user_id,
                                     tm=seenago,
-                                ),
+                                )),
                             )
                         else:
                             send = await ctx.reply_animation(
                                 data,
-                                caption=strings("is_afk_msg_with_r").format(
+                                caption=bq(strings("is_afk_msg_with_r").format(
                                     usr=replied_first_name,
                                     id=replied_user_id,
                                     tm=seenago,
                                     reas=reasonafk,
-                                ),
+                                )),
                             )
                     if afktype == "photo":
                         if str(reasonafk) == "None":
                             send = await ctx.reply_photo(
                                 photo=f"downloads/{replied_user_id}.jpg",
-                                caption=strings("is_afk_msg_no_r").format(
+                                caption=bq(strings("is_afk_msg_no_r").format(
                                     usr=replied_first_name,
                                     id=replied_user_id,
                                     tm=seenago,
-                                ),
+                                )),
                             )
                         else:
                             send = await ctx.reply_photo(
                                 photo=f"downloads/{replied_user_id}.jpg",
-                                caption=strings("is_afk_msg_with_r").format(
+                                caption=bq(strings("is_afk_msg_with_r").format(
                                     usr=replied_first_name,
                                     id=replied_user_id,
                                     tm=seenago,
                                     reas=reasonafk,
-                                ),
+                                )),
                             )
                 except Exception:
                     msg += strings("is_afk").format(
@@ -413,37 +425,37 @@ async def afk_watcher_func(self: Client, ctx: Message, strings):
                             if str(reasonafk) == "None":
                                 send = await ctx.reply_animation(
                                     data,
-                                    caption=strings("is_afk_msg_no_r").format(
+                                    caption=bq(strings("is_afk_msg_no_r").format(
                                         usr=user.first_name[:25], id=user.id, tm=seenago
-                                    ),
+                                    )),
                                 )
                             else:
                                 send = await ctx.reply_animation(
                                     data,
-                                    caption=strings("is_afk_msg_with_r").format(
+                                    caption=bq(strings("is_afk_msg_with_r").format(
                                         usr=user.first_name[:25],
                                         id=user.id,
                                         tm=seenago,
                                         reas=reasonafk,
-                                    ),
+                                    )),
                                 )
                         if afktype == "photo":
                             if str(reasonafk) == "None":
                                 send = await ctx.reply_photo(
                                     photo=f"downloads/{user.id}.jpg",
-                                    caption=strings("is_afk_msg_no_r").format(
+                                    caption=bq(strings("is_afk_msg_no_r").format(
                                         usr=user.first_name[:25], id=user.id, tm=seenago
-                                    ),
+                                    )),
                                 )
                             else:
                                 send = await ctx.reply_photo(
                                     photo=f"downloads/{user.id}.jpg",
-                                    caption=strings("is_afk_msg_with_r").format(
+                                    caption=bq(strings("is_afk_msg_with_r").format(
                                         usr=user.first_name[:25],
                                         id=user.id,
                                         tm=seenago,
                                         reas=reasonafk,
-                                    ),
+                                    )),
                                 )
                     except:
                         msg += strings("is_afk").format(
@@ -482,44 +494,44 @@ async def afk_watcher_func(self: Client, ctx: Message, strings):
                             if str(reasonafk) == "None":
                                 send = await ctx.reply_animation(
                                     data,
-                                    caption=strings("is_afk_msg_no_r").format(
+                                    caption=bq(strings("is_afk_msg_no_r").format(
                                         usr=first_name[:25], id=user_id, tm=seenago
-                                    ),
+                                    )),
                                 )
                             else:
                                 send = await ctx.reply_animation(
                                     data,
-                                    caption=strings("is_afk_msg_with_r").format(
+                                    caption=bq(strings("is_afk_msg_with_r").format(
                                         usr=first_name[:25],
                                         id=user_id,
                                         tm=seenago,
                                         reas=reasonafk,
-                                    ),
+                                    )),
                                 )
                         if afktype == "photo":
                             if str(reasonafk) == "None":
                                 send = await ctx.reply_photo(
                                     photo=f"downloads/{user_id}.jpg",
-                                    caption=strings("is_afk_msg_no_r").format(
+                                    caption=bq(strings("is_afk_msg_no_r").format(
                                         usr=first_name[:25], id=user_id, tm=seenago
-                                    ),
+                                    )),
                                 )
                             else:
                                 send = await ctx.reply_photo(
                                     photo=f"downloads/{user_id}.jpg",
-                                    caption=strings("is_afk_msg_with_r").format(
+                                    caption=bq(strings("is_afk_msg_with_r").format(
                                         usr=first_name[:25],
                                         id=user_id,
                                         tm=seenago,
                                         reas=reasonafk,
-                                    ),
+                                    )),
                                 )
                     except:
                         msg += strings("is_afk").format(usr=first_name[:25], id=user_id)
             j += 1
     if msg != "":
         try:
-            send = await ctx.reply_text(msg, disable_web_page_preview=True)
+            send = await ctx.reply_text(bq(msg), disable_web_page_preview=True)
         except:
             pass
     try:

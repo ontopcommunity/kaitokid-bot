@@ -33,7 +33,7 @@ from pyrogram.types import (
 from database.imdb_db import add_imdbset, is_imdbset, remove_imdbset
 from kaitokid import app
 from kaitokid.helper import GENRES_EMOJI, Cache, fetch, get_random_string, search_jw
-from kaitokid.helper.functions import get_sender
+from kaitokid.helper.functions import get_sender, bq
 from utils import demoji
 
 LIST_CARI = Cache(filename="imdb_cache.db", path="cache", in_memory=False)
@@ -77,7 +77,7 @@ async def imdb_choose(_, ctx: Message):
     buttons.row(InlineButton("❌ Đóng", f"close#{ctx.from_user.id}"))
     await ctx.reply_photo(
         "https://api.dabeecao.org/data/imdb.jpg",
-        caption=f"Xin chào {ctx.from_user.mention}, hãy chọn ngôn ngữ bạn muốn sử dụng của công cụ tìm kiếm IMDB. Nếu bạn muốn thiết lập ngôn ngữ mặc định cho mọi người dùng trong nhóm, hãy nhấp vào nút thứ ba.\n\nThời gian còn lại: 10 giây",
+        caption=bq(f"Xin chào {ctx.from_user.mention}, hãy chọn ngôn ngữ bạn muốn sử dụng của công cụ tìm kiếm IMDB. Nếu bạn muốn thiết lập ngôn ngữ mặc định cho mọi người dùng trong nhóm, hãy nhấp vào nút thứ ba.\n\nThời gian còn lại: 10 giây"),
         reply_markup=buttons,
         quote=True,
     )
@@ -558,7 +558,7 @@ async def imdb_id_callback(self: Client, query: CallbackQuery):
                     MessageNotModified,
                 ):
                     await query.message.reply(
-                        res_str, parse_mode=enums.ParseMode.HTML, reply_markup=markup
+                        bq(res_str), parse_mode=enums.ParseMode.HTML, reply_markup=markup
                     )
                 except Exception as err:
                     LOGGER.error(
@@ -736,7 +736,7 @@ async def imdb_en_callback(self: Client, query: CallbackQuery):
                     MessageNotModified,
                 ):
                     await query.message.reply(
-                        res_str, parse_mode=enums.ParseMode.HTML, reply_markup=markup
+                        bq(res_str), parse_mode=enums.ParseMode.HTML, reply_markup=markup
                     )
                 except Exception as err:
                     LOGGER.error(f"Error while displaying IMDB Data. ERROR: {err}")

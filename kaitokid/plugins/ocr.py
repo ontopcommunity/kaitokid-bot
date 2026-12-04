@@ -10,6 +10,7 @@ from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.helper import fetch, use_chat_lang
 from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -29,9 +30,9 @@ async def ocr(_, ctx: Message, strings):
         and (not reply.document or not reply.document.mime_type.startswith("image"))
     ):
         return await ctx.reply_msg(
-            strings("no_photo").format(cmd=ctx.command[0]), quote=True
+            bq(strings("no_photo").format(cmd=ctx.command[0])), quote=True
         )
-    msg = await ctx.reply_msg(strings("read_ocr"), quote=True)
+    msg = await ctx.reply_msg(bq(strings("read_ocr")), quote=True)
     try:
         file_path = await reply.download()
         if reply.sticker:
@@ -49,10 +50,10 @@ async def ocr(_, ctx: Message, strings):
                 follow_redirects=True,
             )
         ).json()
-        await msg.edit_msg(strings("result_ocr").format(result=req["text"]))
+        await msg.edit_msg(bq(strings("result_ocr").format(result=req["text"])))
         if os.path.exists(file_path):
             os.remove(file_path)
     except Exception as e:
-        await msg.edit_msg(str(e))
+        await msg.edit_msg(bq(str(e)))
         if os.path.exists(file_path):
             os.remove(file_path)

@@ -6,6 +6,7 @@
     "is_afk_msg_with_r": "**{usr}** [<code>{id}</code>] đã vắng mặt từ {tm} trước.\n\n**Lý do:** {reas}\n\n",
     "is_online": "**{usr}** [<code>{id}</code>] đã trực tuyến trở lại",
     "now_afk": "{usr} [<code>{id}</code>] hiện đang vắng mặt (AFK)!.",
+    "now_afk_with_r": "{usr} [<code>{id}</code>] hiện đang vắng mặt (AFK)!\n\n<b>Lý do:</b> {reas}",
     "afkdel_help": "**Cách sử dụng:**\n/{cmd} [ENABLE|DISABLE] để bật hoặc tắt tự động xóa tin nhắn AFK.",
     "afkdel_disable": "Đã tắt tự động xóa tin nhắn AFK.",
     "afkdel_enable": "Đã bật tự động xóa tin nhắn AFK trong cuộc trò chuyện này.",

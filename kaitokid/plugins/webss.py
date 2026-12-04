@@ -8,7 +8,7 @@ from pySmartDL import SmartDL
 
 from kaitokid import app
 from kaitokid.core.decorator import new_task
-from kaitokid.helper.functions import get_sender
+from kaitokid.helper.functions import get_sender, bq
 from kaitokid.helper.localization import use_chat_lang
 from kaitokid.helper.upload_progress import send_with_progress
 
@@ -40,17 +40,17 @@ def _is_valid_url_or_domain(raw: str) -> bool:
 @use_chat_lang()
 async def take_ss(_, ctx: Message, strings):
     if len(ctx.command) == 1:
-        return await ctx.reply_msg(strings("no_url"))
+        return await ctx.reply_msg(bq(strings("no_url")))
     raw = ctx.command[1].strip()
     if not _is_valid_url_or_domain(raw):
-        return await ctx.reply_msg(strings("bad_url").format(url=raw))
+        return await ctx.reply_msg(bq(strings("bad_url").format(url=raw)))
     url = raw if raw.startswith("http") else f"https://{raw}"
     # Người gửi có thể là acc thường, bot hoặc kênh.
     sender_id, _ = get_sender(ctx)
     if sender_id is None:
         return
     download_file_path = os.path.join("downloads/", f"webSS_{abs(sender_id)}.png")
-    msg = await ctx.reply_msg(strings("wait_str"))
+    msg = await ctx.reply_msg(bq(strings("wait_str")))
     try:
         url = f"https://webss.yasirweb.eu.org/api/screenshot?resX=1280&resY=900&outFormat=jpg&waitTime=1000&isFullPage=false&dismissModals=false&url={url}"
         downloader = SmartDL(
@@ -61,7 +61,7 @@ async def take_ss(_, ctx: Message, strings):
             msg,
             lambda p: ctx.reply_photo(
                 download_file_path,
-                caption=strings("str_credit"),
+                caption=bq(strings("str_credit")),
                 progress=p,
             ),
             label="Đang tải ảnh lên",
@@ -71,9 +71,9 @@ async def take_ss(_, ctx: Message, strings):
     except Exception as e:
         LOGGER.warning(f"/webss thất bại ({raw}): {e}")
         try:
-            await msg.edit_msg(strings("ss_failed_str").format(url=raw))
+            await msg.edit_msg(bq(strings("ss_failed_str").format(url=raw)))
         except Exception:
             try:
-                await ctx.reply_msg(strings("ss_failed_str").format(url=raw))
+                await ctx.reply_msg(bq(strings("ss_failed_str").format(url=raw)))
             except Exception:
                 pass

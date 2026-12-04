@@ -7,7 +7,7 @@ from pyrogram import filters
 from pyrogram import enums
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, Message
 from kaitokid import app
-from kaitokid.helper.functions import get_sender
+from kaitokid.helper.functions import get_sender, bq
 from kaitokid.vars import COMMAND_HANDLER
 
 LOGGER = getLogger("KaitoKid")
@@ -33,13 +33,13 @@ async def movie_search_handler(_, message: Message):
     # Kiểm tra nếu lệnh không được sử dụng trong nhóm
     if message.chat.type not in [enums.ChatType.GROUP, enums.ChatType.SUPERGROUP]:
         return await message.reply_msg(
-            "Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng.",
+            bq("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm @chatcongnghelo để sử dụng."),
             quote=True,
             del_in=5
         )
 
     if len(message.command) < 2:
-        return await message.reply("❌ Vui lòng nhập từ khóa để tìm kiếm phim.\nVí dụ: `/xemphim người dơi`")
+        return await message.reply(bq("❌ Vui lòng nhập từ khóa để tìm kiếm phim.\nVí dụ: `/xemphim người dơi`"))
 
     query = " ".join(message.command[1:])
 
@@ -48,7 +48,7 @@ async def movie_search_handler(_, message: Message):
 
     reply_msg = await message.reply_photo(
         photo=DEFAULT_IMAGE_URL,
-        caption=f"🔍 Đang tìm kiếm phim với từ khóa: `{query}`...",
+        caption=bq(f"🔍 Đang tìm kiếm phim với từ khóa: `{query}`..."),
         quote=True,
     )
 

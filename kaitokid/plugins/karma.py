@@ -17,7 +17,7 @@ from database.karma_db import (
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.core.decorator.permissions import adminsOnly
-from kaitokid.helper.functions import alpha_to_int, get_sender, int_to_alpha
+from kaitokid.helper.functions import alpha_to_int, get_sender, int_to_alpha, bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -114,7 +114,7 @@ async def upvote(_, message):
     await update_karma(chat_id, await int_to_alpha(user_id), new_karma)
 
     response_message = await message.reply_text(
-        f"❤️ Bạn làm tốt lắm {user_mention}. Hệ thống đã tăng điểm danh tiếng của bạn vì bạn được người khác khen ngợi hoặc cảm ơn."
+        bq(f"❤️ Bạn làm tốt lắm {user_mention}. Hệ thống đã tăng điểm danh tiếng của bạn vì bạn được người khác khen ngợi hoặc cảm ơn.")
     )
 
     # Xoá tin nhắn sau 1 phút
@@ -159,7 +159,7 @@ async def downvote(_, message):
     await update_karma(chat_id, await int_to_alpha(user_id), new_karma)
 
     response_message = await message.reply_text(
-        f"😢 Không ổn rồi {user_mention}. Hệ thống đã giảm điểm danh tiếng của bạn xuống vì bạn đã khiến người khác phàn nàn."
+        bq(f"😢 Không ổn rồi {user_mention}. Hệ thống đã giảm điểm danh tiếng của bạn xuống vì bạn đã khiến người khác phàn nàn.")
     )
 
     # Xoá tin nhắn sau 1 phút
@@ -171,7 +171,7 @@ async def downvote(_, message):
 async def command_karma(_, message):
     chat_id = message.chat.id
 
-    m = await message.reply_text("Đang lấy điểm của toàn bộ thành viên...")
+    m = await message.reply_text(bq("Đang lấy điểm của toàn bộ thành viên..."))
 
     karma = await get_karmas(chat_id)
     if not karma:
@@ -214,33 +214,33 @@ async def command_karma(_, message):
 async def karma_reset(_, message):
     usage = "**Cách sử dụng:**\n/fame_reset"
     if len(message.command) != 1:
-        return await message.reply_text(usage)
+        return await message.reply_text(bq(usage))
     
     chat_id = message.chat.id
     
     await reset_all_karma(chat_id)
     
-    await message.reply_text("Tất cả điểm danh tiếng đã được đặt lại cho nhóm này.")
+    await message.reply_text(bq("Tất cả điểm danh tiếng đã được đặt lại cho nhóm này."))
 
 @app.on_message(filters.command("fame_toggle") & ~filters.private)
 @adminsOnly("can_change_info")
 async def fame_toggle(_, message):
     usage = "**Cách sử dụng:**\n/fame_toggle [On/Off]"
     if len(message.command) != 2:
-        return await message.reply_text(usage)
+        return await message.reply_text(bq(usage))
     
     chat_id = message.chat.id
     state = message.text.split(None, 1)[1].strip().lower()
 
     if state == "on":
         await karma_on(chat_id)
-        await message.reply_text("Hệ thống điểm danh tiếng đã được bật cho nhóm này.")
+        await message.reply_text(bq("Hệ thống điểm danh tiếng đã được bật cho nhóm này."))
     elif state == "off":
         await karma_off(chat_id)
         await reset_all_karma(chat_id)
-        await message.reply_text("Hệ thống điểm danh tiếng đã được tắt và toàn bộ điểm của thành viên đã được đặt lại.")
+        await message.reply_text(bq("Hệ thống điểm danh tiếng đã được tắt và toàn bộ điểm của thành viên đã được đặt lại."))
     else:
-        await message.reply_text(usage)
+        await message.reply_text(bq(usage))
 
 				
 @app.on_message(filters.command("fame_set") & filters.group)
@@ -249,19 +249,19 @@ async def set_fame(_, message):
     usage = "**Cách sử dụng:**\n/fame_set [số điểm]"
     
     if len(message.command) != 2:
-        response_message = await message.reply_text(usage)
+        response_message = await message.reply_text(bq(usage))
         await auto_delete_message(response_message, 120)
         return
     
     if not message.reply_to_message or not message.reply_to_message.from_user:
-        response_message = await message.reply_text("Hãy reply vào tin nhắn của thành viên bạn muốn đặt điểm.")
+        response_message = await message.reply_text(bq("Hãy reply vào tin nhắn của thành viên bạn muốn đặt điểm."))
         await auto_delete_message(response_message, 120)
         return
 
     try:
         points = int(message.command[1])
     except ValueError:
-        response_message = await message.reply_text("Số điểm phải là một số nguyên.")
+        response_message = await message.reply_text(bq("Số điểm phải là một số nguyên."))
         await auto_delete_message(response_message, 120)
         return
     
@@ -277,7 +277,7 @@ async def set_fame(_, message):
     new_karma = {"karma": karma}
     await update_karma(chat_id, await int_to_alpha(user_id), new_karma)
     
-    response_message = await message.reply_text(f"Điểm danh tiếng của thành viên đã được đặt thành {karma} điểm.")
+    response_message = await message.reply_text(bq(f"Điểm danh tiếng của thành viên đã được đặt thành {karma} điểm."))
     await auto_delete_message(response_message, 120)
 		
 @app.on_message(filters.command("fame") & filters.group)
@@ -287,7 +287,7 @@ async def fame(_, message):
 
     # Kiểm tra nếu không có from_user (tức là người dùng tương tác dưới tư cách kênh)
     if message.from_user is None:
-        response_message = await message.reply_text("Người dùng tương tác bằng kênh sẽ không thể sử dụng hệ thống chấm điểm thành viên.")
+        response_message = await message.reply_text(bq("Người dùng tương tác bằng kênh sẽ không thể sử dụng hệ thống chấm điểm thành viên."))
         await auto_delete_message(response_message, 120)
         return
 
@@ -295,7 +295,7 @@ async def fame(_, message):
     if message.reply_to_message:
         if message.reply_to_message.sender_chat:
             # Nếu reply vào tin nhắn từ kênh
-            response_message = await message.reply_text("Người dùng tương tác bằng kênh sẽ không thể sử dụng hệ thống chấm điểm thành viên.")
+            response_message = await message.reply_text(bq("Người dùng tương tác bằng kênh sẽ không thể sử dụng hệ thống chấm điểm thành viên."))
             await auto_delete_message(response_message, 120)
             return
         elif message.reply_to_message.from_user:
@@ -313,7 +313,7 @@ async def fame(_, message):
 
     karma = await get_karmas(chat_id)
     if not karma:
-        response_message = await message.reply_text("Không tìm thấy dữ liệu điểm trong nhóm này. Có vẻ chế độ Fame chưa bật hoặc chưa có tương tác nào giữa người dùng.")
+        response_message = await message.reply_text(bq("Không tìm thấy dữ liệu điểm trong nhóm này. Có vẻ chế độ Fame chưa bật hoặc chưa có tương tác nào giữa người dùng."))
         await auto_delete_message(response_message, 120)
         return
 
@@ -327,9 +327,9 @@ async def fame(_, message):
 
     for rank, (uid, karma_count) in enumerate(sorted_karma, start=1):
         if uid == user_id:
-            response_message = await message.reply_text(f"{user_mention} đang ở vị trí thứ {rank} trong bảng xếp hạng điểm danh tiếng với {karma_count} điểm.")
+            response_message = await message.reply_text(bq(f"{user_mention} đang ở vị trí thứ {rank} trong bảng xếp hạng điểm danh tiếng với {karma_count} điểm."))
             await auto_delete_message(response_message, 120)
             return
     
-    response_message = await message.reply_text(f"{user_mention} không có điểm danh tiếng trong bảng xếp hạng. Hãy tương tác với các thành viên trong nhóm để kiếm điểm nhé!!")
+    response_message = await message.reply_text(bq(f"{user_mention} không có điểm danh tiếng trong bảng xếp hạng. Hãy tương tác với các thành viên trong nhóm để kiếm điểm nhé!!"))
     await auto_delete_message(response_message, 120)

@@ -12,7 +12,7 @@ from pyrogram.errors import MessageIdInvalid, PeerIdInvalid, ReactionInvalid
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, CallbackQuery
 from kaitokid import app, user
 from kaitokid.core.decorator.errors import capture_err
-from kaitokid.helper.functions import get_sender
+from kaitokid.helper.functions import get_sender, bq
 from kaitokid.helper.localization import use_chat_lang
 from kaitokid.vars import COMMAND_HANDLER, SUDO
 
@@ -22,7 +22,7 @@ from kaitokid.vars import COMMAND_HANDLER, SUDO
 @use_chat_lang()
 async def dice(c, m, strings):
     dices = await c.send_dice(m.chat.id, reply_to_message_id=m.id)
-    await dices.reply_msg(strings("result").format(number=dices.dice.value), quote=True)
+    await dices.reply_msg(bq(strings("result").format(number=dices.dice.value)), quote=True)
 
 
 @app.on_message(filters.command(["anony"], COMMAND_HANDLER))
@@ -31,10 +31,10 @@ async def beriharapan(c, m):
 
     # Kiểm tra nếu không có tin nhắn được trả lời hoặc không có nội dung sau lệnh
     if not reply:
-        return await m.reply("Hãy trả lời một tin nhắn để thực hiện lệnh này.")
+        return await m.reply(bq("Hãy trả lời một tin nhắn để thực hiện lệnh này."))
 
     if len(m.text.split(maxsplit=1)) < 2:
-        return await m.reply("Hãy nhập tin nhắn sau lệnh /anony.")
+        return await m.reply(bq("Hãy nhập tin nhắn sau lệnh /anony."))
 
     pesan = m.text.split(maxsplit=1)[1]
     if reply.from_user:
@@ -42,10 +42,10 @@ async def beriharapan(c, m):
     elif reply.sender_chat:
         reply_name = reply.sender_chat.title
     else:
-        return await m.reply("Không thể xác định người nhận.")
+        return await m.reply(bq("Không thể xác định người nhận."))
 
     sender_name = m.from_user.mention if m.from_user else m.sender_chat.title
-    await reply.reply(f"{pesan}\n\nĐược ai đó gửi tới {reply_name}")
+    await reply.reply(bq(f"{pesan}\n\nĐược ai đó gửi tới {reply_name}"))
 
 
 @app.on_message(filters.command("react", COMMAND_HANDLER) & filters.user(SUDO))
@@ -53,23 +53,23 @@ async def beriharapan(c, m):
 async def givereact(c, m):
     if len(m.command) == 1:
         return await m.reply(
-            "Vui lòng thêm phản ứng sau lệnh, bạn cũng có thể đưa ra nhiều phản ứng."
+            bq("Vui lòng thêm phản ứng sau lệnh, bạn cũng có thể đưa ra nhiều phản ứng.")
         )
     if not m.reply_to_message:
-        return await m.reply("Vui lòng trả lời tin nhắn bạn muốn phản hồi.")
+        return await m.reply(bq("Vui lòng trả lời tin nhắn bạn muốn phản hồi."))
     emot = list(regex.findall(r"\p{Emoji}", m.text))
     try:
         await m.reply_to_message.react(emoji=emot)
     except ReactionInvalid:
-        await m.reply("Hãy đưa ra phản ứng chính xác.")
+        await m.reply(bq("Hãy đưa ra phản ứng chính xác."))
     except MessageIdInvalid:
         await m.reply(
-            "Xin lỗi, tôi không thể phản ứng với các bot khác hoặc không có tư cách quản trị viên."
+            bq("Xin lỗi, tôi không thể phản ứng với các bot khác hoặc không có tư cách quản trị viên.")
         )
     except PeerIdInvalid:
-        await m.reply("Xin lỗi, tôi không thể phản hồi trò chuyện nếu không tham gia nhóm đó.")
+        await m.reply(bq("Xin lỗi, tôi không thể phản hồi trò chuyện nếu không tham gia nhóm đó."))
     except Exception as err:
-        await m.reply(str(err))
+        await m.reply(bq(str(err)))
 
 
 # @app.on_message_reaction_updated(filters.chat(-1005709128483))
@@ -91,12 +91,12 @@ async def coin_flip_command(client, message):
     try:
         user_input = message.text.split(maxsplit=1)[1].lower()  # Lấy phần nội dung sau /coin
     except IndexError:
-        await message.reply("Bạn phải nhập 'sấp' hoặc 'ngửa' sau lệnh /tungxu. Ví dụ: /tungxu sấp")
+        await message.reply(bq("Bạn phải nhập 'sấp' hoặc 'ngửa' sau lệnh /tungxu. Ví dụ: /tungxu sấp"))
         return
 
     # Kiểm tra xem có chứa "sấp" hoặc "ngửa"
     if "sấp" not in user_input and "ngửa" not in user_input:
-        await message.reply("Sai cú pháp! Bạn phải nhập 'sấp' hoặc 'ngửa'. Ví dụ: /tungxu tôi đoán sấp")
+        await message.reply(bq("Sai cú pháp! Bạn phải nhập 'sấp' hoặc 'ngửa'. Ví dụ: /tungxu tôi đoán sấp"))
         return
 
     # Xác định dự đoán
@@ -108,7 +108,7 @@ async def coin_flip_command(client, message):
             [InlineKeyboardButton("Tung luôn", callback_data=f"flip:{user_id}")]
         ]
     )
-    reply_message = await message.reply(f"💰 Bạn đã đoán là xu sẽ {guess}. Nhấn nút bên để tung đồng xu!", reply_markup=buttons)
+    reply_message = await message.reply(bq(f"💰 Bạn đã đoán là xu sẽ {guess}. Nhấn nút bên để tung đồng xu!"), reply_markup=buttons)
 
 # Hàm xử lý khi bấm nút "Tung xu"
 @app.on_callback_query(filters.regex(r"flip:(-?\d+)"))
@@ -182,4 +182,4 @@ responses = [
 @use_chat_lang()
 async def reply_to_teo(c, m, strings):
     response = random.choice(responses)  # Chọn câu trả lời ngẫu nhiên
-    await c.send_message(m.chat.id, response, reply_to_message_id=m.id)
+    await c.send_message(m.chat.id, bq(response), reply_to_message_id=m.id)

@@ -6,6 +6,7 @@ from pyrogram.types import Message
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 VALID_COUNTRY_CODES = [
     "AU", "BR", "CA", "CH", "DE", "DK", "ES", "FI", "FR", "GB",
@@ -21,16 +22,16 @@ __HELP__ = "<blockquote>/fake [mã quốc gia] - Tạo địa chỉ giả dựa 
 @capture_err
 async def address(_, ctx: Message):
     # Phản hồi ngay lập tức khi nhận lệnh
-    msg = await ctx.reply_msg("Đang xử lý tạo địa chỉ giả, vui lòng đợi...", quote=True)
+    msg = await ctx.reply_msg(bq("Đang xử lý tạo địa chỉ giả, vui lòng đợi..."), quote=True)
 
     try:
         query = ctx.text.split(None, 1)[1].strip().upper()
     except IndexError:
-        await msg.edit_msg("Vui lòng cung cấp mã quốc gia!")
+        await msg.edit_msg(bq("Vui lòng cung cấp mã quốc gia!"))
         return
 
     if query not in VALID_COUNTRY_CODES:
-        await msg.edit_msg(f"Mã quốc gia không hợp lệ. Vui lòng sử dụng một trong các mã sau: {', '.join(VALID_COUNTRY_CODES)}")
+        await msg.edit_msg(bq(f"Mã quốc gia không hợp lệ. Vui lòng sử dụng một trong các mã sau: {', '.join(VALID_COUNTRY_CODES)}"))
         return
 
     try:
@@ -70,10 +71,10 @@ async def address(_, ctx: Message):
 
         await ctx.reply_photo(
             photo=picture_url,
-            caption=caption,
+            caption=bq(caption),
             reply_to_message_id=ctx.id
         )
     except Exception as e:
-        await msg.edit_msg(f"Lỗi: {str(e)}")
+        await msg.edit_msg(bq(f"Lỗi: {str(e)}"))
     finally:
         await msg.delete()

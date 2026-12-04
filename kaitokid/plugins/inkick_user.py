@@ -13,6 +13,7 @@ from pyrogram.errors.exceptions.forbidden_403 import ChatWriteForbidden
 
 from kaitokid import app
 from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -34,7 +35,7 @@ async def inkick(_, message):
         if len(message.command) > 1:
             input_str = message.command
             sent_message = await message.reply_text(
-                "🚮**Hiện đang dọn dẹp người dùng, có thể mất một lúc...**"
+                bq("🚮**Hiện đang dọn dẹp người dùng, có thể mất một lúc...**")
             )
             count = 0
             async for member in app.get_chat_members(message.chat.id):
@@ -68,11 +69,11 @@ async def inkick(_, message):
                 await app.leave_chat(message.chat.id)
         else:
             await message.reply_text(
-                "❗ **Các lập luận bắt buộc**\n__Xem /help trong tin nhắn cá nhân để biết thêm thông tin.__"
+                bq("❗ **Các lập luận bắt buộc**\n__Xem /help trong tin nhắn cá nhân để biết thêm thông tin.__")
             )
     else:
         sent_message = await message.reply_text(
-            "❗ **Bạn phải là người tạo nhóm để làm điều đó.**"
+            bq("❗ **Bạn phải là người tạo nhóm để làm điều đó.**")
         )
         await sleep(5)
         await sent_message.delete()
@@ -87,7 +88,7 @@ async def uname(_, message):
     user = await app.get_chat_member(message.chat.id, message.from_user.id)
     if user.status.value in ("administrator", "owner"):
         sent_message = await message.reply_text(
-            "🚮**Hiện đang dọn dẹp người dùng, có thể mất một lúc...**"
+            bq("🚮**Hiện đang dọn dẹp người dùng, có thể mất một lúc...**")
         )
         count = 0
         async for member in app.get_chat_members(message.chat.id):
@@ -119,7 +120,7 @@ async def uname(_, message):
             await app.leave_chat(message.chat.id)
     else:
         sent_message = await message.reply_text(
-            "❗ **Bạn phải là người tạo nhóm để làm điều đó.**"
+            bq("❗ **Bạn phải là người tạo nhóm để làm điều đó.**")
         )
         await sleep(5)
         await sent_message.delete()
@@ -135,7 +136,7 @@ async def rm_delacc(_, message):
     user = await app.get_chat_member(message.chat.id, message.from_user.id)
     if user.status.value in ("administrator", "owner"):
         sent_message = await message.reply_text(
-            "🚮**Hiện đang dọn dẹp người dùng, có thể mất một lúc...**"
+            bq("🚮**Hiện đang dọn dẹp người dùng, có thể mất một lúc...**")
         )
         count = 0
         async for member in app.get_chat_members(message.chat.id):
@@ -159,12 +160,12 @@ async def rm_delacc(_, message):
                     await message.chat.unban_member(member.user.id)
         if count == 0:
             return await sent_message.edit_msg(
-                "Không có tài khoản nào bị xóa trong cuộc trò chuyện này."
+                bq("Không có tài khoản nào bị xóa trong cuộc trò chuyện này.")
             )
-        await sent_message.edit_msg(f"✔️ **Đã loại bỏ thành công {count} người dùng dựa trên các đối số.**")
+        await sent_message.edit_msg(bq(f"✔️ **Đã loại bỏ thành công {count} người dùng dựa trên các đối số.**"))
     else:
         sent_message = await message.reply_text(
-            "❗ **Bạn phải là quản trị viên hoặc chủ sở hữu nhóm để thực hiện hành động này.**"
+            bq("❗ **Bạn phải là quản trị viên hoặc chủ sở hữu nhóm để thực hiện hành động này.**")
         )
         await sleep(5)
         await sent_message.delete()
@@ -177,7 +178,7 @@ async def instatus(client, message):
     bstat = await app.get_chat_member(message.chat.id, client.me.id)
     if bstat.status.value != "administrator":
         return await message.reply_msg(
-            "Vui lòng cấp cho tôi tất cả quyền quản trị viên cơ bản để chạy lệnh này."
+            bq("Vui lòng cấp cho tôi tất cả quyền quản trị viên cơ bản để chạy lệnh này.")
         )
     start_time = time.perf_counter()
     user = await app.get_chat_member(message.chat.id, message.from_user.id)
@@ -187,7 +188,7 @@ async def instatus(client, message):
         enums.ChatMemberStatus.OWNER,
     ):
         sent_message = await message.reply_text(
-            "**Hiện đang thu thập thông tin người dùng...**"
+            bq("**Hiện đang thu thập thông tin người dùng...**")
         )
         recently = 0
         within_week = 0
@@ -231,7 +232,7 @@ async def instatus(client, message):
         end_time = time.perf_counter()
         timelog = "{:.2f}".format(end_time - start_time)
         await sent_message.edit_msg(
-            "<b>💠 {}\n👥 {} Thành viên\n——————\n👁‍🗨 Thông tin trạng thái thành viên\n——————\n</b>🕒 Tham gia gần đây: {}\n🕒 Tham gia trong tuần: {}\n🕒 Tham gia trong tháng: {}\n🕒 Tham gia từ lâu: {}\n🉑 Không có tên người dùng: {}\n🤐 Bị cấm chat trong nhóm: {}\n🚫 Bị cấm tham gia nhóm: {}\n👻 Tài khoản không tồn tại (<code>/cam_ghosts</code>): {}\n🤖 Bot: {}\n⭐️ Người dùng Premium: {}\n👽 Chưa được cache: {}\n\n⏱ Thực hiện trong {} ms".format(
+            bq("<b>💠 {}\n👥 {} Thành viên\n——————\n👁‍🗨 Thông tin trạng thái thành viên\n——————\n</b>🕒 Tham gia gần đây: {}\n🕒 Tham gia trong tuần: {}\n🕒 Tham gia trong tháng: {}\n🕒 Tham gia từ lâu: {}\n🉑 Không có tên người dùng: {}\n🤐 Bị cấm chat trong nhóm: {}\n🚫 Bị cấm tham gia nhóm: {}\n👻 Tài khoản không tồn tại (<code>/cam_ghosts</code>): {}\n🤖 Bot: {}\n⭐️ Người dùng Premium: {}\n👽 Chưa được cache: {}\n\n⏱ Thực hiện trong {} ms".format(
                 message.chat.title,
                 count,
                 recently,
@@ -246,11 +247,11 @@ async def instatus(client, message):
                 premium_acc,
                 uncached,
                 timelog,
-            )
+            ))
         )
     else:
         sent_message = await message.reply_text(
-            "❗ **Bạn phải là quản trị viên hoặc chủ sở hữu nhóm để thực hiện hành động này.**"
+            bq("❗ **Bạn phải là quản trị viên hoặc chủ sở hữu nhóm để thực hiện hành động này.**")
         )
         await sleep(5)
         await sent_message.delete()

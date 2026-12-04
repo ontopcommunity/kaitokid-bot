@@ -13,6 +13,7 @@ from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 from kaitokid import app, botStartTime, kaitokid_version
 from kaitokid.helper.human_read import get_readable_time
 from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -29,7 +30,7 @@ async def ping(_, ctx: Message):
     )
     
     rm = await ctx.reply_msg(
-        "🐱 Pong!!...",
+        bq("🐱 Pong!!..."),
         reply_markup=contact_button
     )
         
@@ -53,7 +54,7 @@ async def ping_handler(_, ctx: Message):
     )
     
     m = await ctx.reply_msg(
-        "Pinging datacenters...",
+        bq("Pinging datacenters..."),
         reply_markup=contact_button
     )
         
@@ -84,6 +85,6 @@ async def ping_handler(_, ctx: Message):
                 # There's a cross emoji here, but it's invisible.
                 text += f"    **{dc.upper}:** ❌\n"
         await m.edit_msg(
-            text,
+            bq(text),
             reply_markup=contact_button
         )

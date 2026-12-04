@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 from pyrogram import filters
 
 from kaitokid import app
-from kaitokid.helper.functions import get_sender
+from kaitokid.helper.functions import get_sender, bq
 from kaitokid.vars import COMMAND_HANDLER
 
 LOGGER = getLogger("KaitoKid")
@@ -50,13 +50,13 @@ async def handwrite(client, message):
         txt = message.text.split(None, 1)[1]
     else:
         return await message.reply(
-            "Vui lòng trả lời tin nhắn hoặc viết nội dung sau lệnh để sử dụng."
+            bq("Vui lòng trả lời tin nhắn hoặc viết nội dung sau lệnh để sử dụng.")
         )
     # Người gửi có thể là acc thường, bot hoặc kênh.
     sender_id, _ = get_sender(message)
     if sender_id is None:
         return
-    nan = await message.reply_msg("Đang xử lý...")
+    nan = await message.reply_msg(bq("Đang xử lý..."))
     try:
         img = Image.open("assets/giayviet.jpg")
         draw = ImageDraw.Draw(img)
@@ -71,9 +71,9 @@ async def handwrite(client, message):
         img.save(file)
         if os.path.exists(file):
             await message.reply_photo(
-                photo=file, caption=f"<b>Viết bởi :</b> {client.me.mention}"
+                photo=file, caption=bq(f"<b>Viết bởi :</b> {client.me.mention}")
             )
             os.remove(file)
             await nan.delete()
     except Exception as e:
-        return await message.reply(e)
+        return await message.reply(bq(e))

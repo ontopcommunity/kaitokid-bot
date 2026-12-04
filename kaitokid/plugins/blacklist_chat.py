@@ -16,6 +16,7 @@ from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.core.decorator.permissions import adminsOnly, list_admins
 from kaitokid.vars import COMMAND_HANDLER, SUDO
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -30,39 +31,39 @@ __HELP__ = """
 @adminsOnly("can_restrict_members")
 async def save_filters(_, message):
     if len(message.command) < 2:
-        return await message.reply_text("Cách sử dụng:\n/dsden [TỪ|CÂU]")
+        return await message.reply_text(bq("Cách sử dụng:\n/dsden [TỪ|CÂU]"))
     word = message.text.split(None, 1)[1].strip()
     if not word:
-        return await message.reply_text("**Cách sử dụng**\n__/dsden [TỪ|CÂU]__")
+        return await message.reply_text(bq("**Cách sử dụng**\n__/dsden [TỪ|CÂU]__"))
     chat_id = message.chat.id
     await save_blacklist_filter(chat_id, word)
-    await message.reply_text(f"__**Đã cấm {word}.**__")
+    await message.reply_text(bq(f"__**Đã cấm {word}.**__"))
 
 @app.on_message(filters.command("xemdsden", COMMAND_HANDLER) & ~filters.private)
 @capture_err
 async def get_filterss(_, message):
     data = await get_blacklisted_words(message.chat.id)
     if not data:
-        await message.reply_text("**Không có từ nào bị cấm trong cuộc trò chuyện này.**")
+        await message.reply_text(bq("**Không có từ nào bị cấm trong cuộc trò chuyện này.**"))
     else:
         msg = f"Danh sách các từ bị cấm trong {message.chat.title} :\n"
         for word in data:
             msg += f"**-** `{word}`\n"
-        await message.reply_text(msg)
+        await message.reply_text(bq(msg))
 
 @app.on_message(filters.command("dstrang", COMMAND_HANDLER) & ~filters.private)
 @adminsOnly("can_restrict_members")
 async def del_filter(_, message):
     if len(message.command) < 2:
-        return await message.reply_text("Cách sử dụng:\n/dstrang [TỪ|CÂU]")
+        return await message.reply_text(bq("Cách sử dụng:\n/dstrang [TỪ|CÂU]"))
     word = message.text.split(None, 1)[1].strip()
     if not word:
-        return await message.reply_text("Cách sử dụng:\n/dstrang [TỪ|CÂU]")
+        return await message.reply_text(bq("Cách sử dụng:\n/dstrang [TỪ|CÂU]"))
     chat_id = message.chat.id
     deleted = await delete_blacklist_filter(chat_id, word)
     if deleted:
-        return await message.reply_text(f"**Đã cho phép {word}.**")
-    await message.reply_text("**Không có bộ lọc cấm nào như vậy.**")
+        return await message.reply_text(bq(f"**Đã cho phép {word}.**"))
+    await message.reply_text(bq("**Không có bộ lọc cấm nào như vậy.**"))
 
 @app.on_message(filters.text & ~filters.private, group=8)
 @capture_err
@@ -91,13 +92,13 @@ async def blacklist_filters_re(self, message):
                 )
             except ChatAdminRequired:
                 return await message.reply(
-                    "Vui lòng cấp quyền quản trị viên cho tôi để cấm người dùng", quote=False
+                    bq("Vui lòng cấp quyền quản trị viên cho tôi để cấm người dùng"), quote=False
                 )
             except Exception as err:
                 self.log.info(f"LỖI Danh Sách Đen Cuộc Trò Chuyện: ID = {chat_id}, LỖI = {err}")
                 return
             await app.send_message(
                 chat_id,
-                f"Đã tắt tiếng {user.mention} [`{user.id}`] trong 1 giờ "
-                + f"do vi phạm danh sách đen với {word}.",
+                bq(f"Đã tắt tiếng {user.mention} [`{user.id}`] trong 1 giờ "
+                + f"do vi phạm danh sách đen với {word}."),
             )

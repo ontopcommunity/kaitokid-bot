@@ -8,6 +8,7 @@ from pyrogram import filters
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -17,7 +18,7 @@ __HELP__ = "<blockquote>/ktsdt [số điện thoại] - Kiểm tra thông tin s�
 @app.on_message(filters.command(["ktsdt"], COMMAND_HANDLER))
 @capture_err
 async def check_phone(_, ctx):
-    msg = await ctx.reply_msg("Đang kiểm tra số điện thoại, vui lòng đợi...", quote=True)
+    msg = await ctx.reply_msg(bq("Đang kiểm tra số điện thoại, vui lòng đợi..."), quote=True)
     try:
         args = ctx.text.split(None, 1)
         if len(args) < 2:
@@ -62,9 +63,9 @@ async def check_phone(_, ctx):
         # Gộp các dòng thành chuỗi
         final_result = "\n".join(result)
         
-        await ctx.reply_msg(final_result, quote=True)
+        await ctx.reply_msg(bq(final_result), quote=True)
     except Exception as e:
-        await msg.edit_msg(f"Lỗi: {str(e)}")
+        await msg.edit_msg(bq(f"Lỗi: {str(e)}"))
         await asyncio.sleep(5)  # Chờ 5 giây trước khi xóa thông báo lỗi
     finally:
         await msg.delete()

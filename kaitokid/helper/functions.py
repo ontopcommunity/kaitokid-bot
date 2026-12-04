@@ -9,6 +9,7 @@ from pyrogram.types import Message
 
 from kaitokid import app
 from kaitokid.vars import SUDO, TZ
+from kaitokid.helper.functions import bq
 
 # Giới hạn lượt dùng lệnh mỗi ngày (tính theo từng lệnh, theo giờ VN).
 # Chủ bot (SUDO) không giới hạn; người khác tối đa 10 lượt/ngày/lệnh.
@@ -18,6 +19,30 @@ DAILY_LIMIT = 10
 def rate_day():
     """Ngày hiện tại theo múi giờ của bot (mặc định giờ VN)."""
     return datetime.now(ZoneInfo(TZ)).date()
+
+
+# Ngưỡng phân biệt tin nhắn ngắn/dài cho luật trích dẫn: tin ngắn dùng
+# <blockquote> thường, tin dài dùng <blockquote expandable>.
+BQ_SHORT_LEN = 400
+
+
+def bq(text):
+    """Bọc tin nhắn text vào định dạng trích dẫn (luật cứng của bot).
+
+    Tin ngắn -> <blockquote> thường; tin dài -> <blockquote expandable>.
+    Tin đã có <blockquote> ở đầu (hoặc gần đầu, vd: tiêu đề + __HELP__)
+    thì giữ nguyên, không bọc lồng nhau.
+    """
+    if text is None:
+        return ""
+    s = str(text)
+    if not s.strip():
+        return s
+    if "<blockquote" in s.lstrip()[:300]:
+        return s
+    if len(s) <= BQ_SHORT_LEN:
+        return f"<blockquote>{s}</blockquote>"
+    return f"<blockquote expandable>{s}</blockquote>"
 
 
 async def is_daily_unlimited(ctx, user_id: int) -> bool:
@@ -163,7 +188,7 @@ async def time_converter(message: Message, time_value: str) -> datetime:
     currunt_time = datetime.now()
     time_digit = time_value[:-1]
     if not time_digit.isdigit():
-        return await message.reply_text("Thời gian chỉ định không đúng")
+        return await message.reply_text(bq("Thời gian chỉ định không đúng"))
     if check_unit == "m":
         temp_time = currunt_time + timedelta(minutes=int(time_digit))
     elif check_unit == "h":
@@ -171,7 +196,7 @@ async def time_converter(message: Message, time_value: str) -> datetime:
     elif check_unit == "d":
         temp_time = currunt_time + timedelta(days=int(time_digit))
     else:
-        return await message.reply_text("Thời gian chỉ định không đúng.")
+        return await message.reply_text(bq("Thời gian chỉ định không đúng."))
     return temp_time
 
 

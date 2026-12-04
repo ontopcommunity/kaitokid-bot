@@ -14,6 +14,7 @@ from database import dbname
 from kaitokid import app
 from kaitokid.core.decorator.permissions import adminsOnly, member_permissions
 from kaitokid.vars import COMMAND_HANDLER, SUDO
+from kaitokid.helper.functions import bq
 
 approvaldb = dbname["autoapprove"]
 
@@ -37,7 +38,7 @@ async def approval_command(_, message: Message):
             [[InlineKeyboardButton("Turn OFF", callback_data="approval_off")]]
         )
         await message.reply(
-            "**Tự động phê duyệt cho cuộc trò chuyện này: Đã bật.**",
+            bq("**Tự động phê duyệt cho cuộc trò chuyện này: Đã bật.**"),
             reply_markup=keyboard_OFF,
         )
     else:
@@ -45,7 +46,7 @@ async def approval_command(_, message: Message):
             [[InlineKeyboardButton("Turn ON", callback_data="approval_on")]]
         )
         await message.reply(
-            "**Tự động phê duyệt cho cuộc trò chuyện này: Đã tắt.**",
+            bq("**Tự động phê duyệt cho cuộc trò chuyện này: Đã tắt.**"),
             reply_markup=keyboard_ON,
         )
 

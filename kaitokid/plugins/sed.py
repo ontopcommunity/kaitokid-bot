@@ -8,6 +8,7 @@ from pyrogram.errors import MessageEmpty
 from pyrogram.types import Message
 
 from kaitokid import app
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -38,9 +39,9 @@ async def sed(self: Client, ctx: Message):
             pattern, replace_with, text, count=count, flags=rflags, timeout=1
         )
     except TimeoutError:
-        return await ctx.reply_msg("Oops, your regex pattern has run for too long.")
+        return await ctx.reply_msg(bq("Oops, your regex pattern has run for too long."))
     except regex.error as e:
-        return await ctx.reply_msg(str(e))
+        return await ctx.reply_msg(bq(str(e)))
     else:
         try:
             await self.send_msg(
@@ -50,7 +51,7 @@ async def sed(self: Client, ctx: Message):
             )
         except MessageEmpty:
             return await ctx.reply_msg(
-                "Please reply message to use this feature.", del_in=5
+                bq("Please reply message to use this feature."), del_in=5
             )
         except Exception as e:
-            return await ctx.reply_msg(f"ERROR: {str(e)}")
+            return await ctx.reply_msg(bq(f"ERROR: {str(e)}"))

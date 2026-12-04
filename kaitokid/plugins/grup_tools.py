@@ -42,6 +42,7 @@ from kaitokid.core.decorator.permissions import (
 from kaitokid.helper import fetch, use_chat_lang
 from kaitokid.vars import COMMAND_HANDLER, SUDO, SUPPORT_CHAT
 from utils import temp
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -129,7 +130,7 @@ async def member_has_joined_or_left(c: Client, member: ChatMemberUpdated, string
     if await is_welcome(member.chat.id):
         user = member.new_chat_member.user
         if user.id in SUDO:
-            await c.send_message(member.chat.id, strings("sudo_join_msg"))
+            await c.send_message(member.chat.id, bq(strings("sudo_join_msg")))
             return
 
         new_status = member.new_chat_member.status
@@ -205,7 +206,7 @@ async def member_has_joined_or_left(c: Client, member: ChatMemberUpdated, string
             temp.MELCOW[f"welcome-{member.chat.id}"] = await c.send_photo(
                 member.chat.id,
                 photo=welcomeimg,
-                caption=caption,
+                caption=bq(caption),
                 reply_markup=reply_markup,
                 parse_mode=enums.ParseMode.HTML
             )
@@ -233,7 +234,7 @@ async def member_has_joined_or_left(c: Client, member: ChatMemberUpdated, string
 async def welcome_toggle_handler(client, message):
     is_enabled = await toggle_welcome(message.chat.id)
     await message.reply_msg(
-        f"Tin nhắn chào mừng hiện đã {'bật' if is_enabled else 'tắt'}."
+        bq(f"Tin nhắn chào mừng hiện đã {'bật' if is_enabled else 'tắt'}.")
     )
 
 # Lệnh thiết lập tin nhắn chào mừng tùy chỉnh
@@ -248,7 +249,7 @@ async def custom_welcome_handler(c: Client, m: Message):
     )
 
     if len(m.text.split()) < 2:
-        return await m.reply(suggestion_text)
+        return await m.reply(bq(suggestion_text))
 
     text = m.text[len("/tinchaomung "):].strip()
     button_pattern = r'\((.*?)\)\[(.*?)\]'
@@ -256,7 +257,7 @@ async def custom_welcome_handler(c: Client, m: Message):
     custom_message = re.sub(button_pattern, '', text).strip()
 
     if not custom_message:
-        return await m.reply("Vui lòng cung cấp nội dung lời chào!\n\n" + suggestion_text)
+        return await m.reply(bq("Vui lòng cung cấp nội dung lời chào!\n\n" + suggestion_text))
 
     custom_message = re.sub(r'\*(.*?)\*', r'<b>\1</b>', custom_message)
     custom_message = re.sub(r'_(.*?)_', r'<i>\1</i>', custom_message)
@@ -279,7 +280,7 @@ async def custom_welcome_handler(c: Client, m: Message):
     reply_markup = InlineKeyboardMarkup(inline_buttons) if inline_buttons else None
 
     await m.reply(
-        f"Lời chào tùy chỉnh đã được thiết lập:\n\n{custom_message}",
+        bq(f"Lời chào tùy chỉnh đã được thiết lập:\n\n{custom_message}"),
         reply_markup=reply_markup,
         parse_mode=enums.ParseMode.HTML
     )
@@ -290,7 +291,7 @@ async def custom_welcome_handler(c: Client, m: Message):
 async def ban_on_leave_toggle_handler(client, message):
     is_enabled = await toggle_ban_on_leave(message.chat.id)
     await message.reply_msg(
-        f"Chức năng cấm khi người dùng tự ý rời nhóm hiện đã {'bật' if is_enabled else 'tắt'}."
+        bq(f"Chức năng cấm khi người dùng tự ý rời nhóm hiện đã {'bật' if is_enabled else 'tắt'}.")
     )
 
 @app.on_cmd(["baolienket"], self_admin=True, group_only=True)
@@ -298,7 +299,7 @@ async def ban_on_leave_toggle_handler(client, message):
 async def report_link_toggle_handler(client, message):
     is_enabled = await toggle_report_link(message.chat.id)
     await message.reply_msg(
-        f"Chức năng báo cáo liên kết hiện đã {'bật' if is_enabled else 'tắt'}."
+        bq(f"Chức năng báo cáo liên kết hiện đã {'bật' if is_enabled else 'tắt'}.")
     )
     
 @app.on_cmd(["loclienket"], self_admin=True, group_only=True)
@@ -307,7 +308,7 @@ async def set_excluded_links_handler(client, message):
     # Kiểm tra xem chức năng báo cáo link đã bật chưa
     if not await is_report_link_enabled(message.chat.id):
         await message.reply_msg(
-            "Vui lòng bật chức năng báo cáo liên kết bằng lệnh /baolienket trước."
+            bq("Vui lòng bật chức năng báo cáo liên kết bằng lệnh /baolienket trước.")
         )
         return
 
@@ -317,8 +318,8 @@ async def set_excluded_links_handler(client, message):
     # Kiểm tra nếu không có tham số
     if not args:
         await message.reply_msg(
-            "Vui lòng cung cấp danh sách domain để loại trừ, ví dụ: /loclienket apple.com github.com\n"
-            "Hoặc sử dụng /loclienket reset để xóa toàn bộ danh sách loại trừ."
+            bq("Vui lòng cung cấp danh sách domain để loại trừ, ví dụ: /loclienket apple.com github.com\n"
+            "Hoặc sử dụng /loclienket reset để xóa toàn bộ danh sách loại trừ.")
         )
         return
 
@@ -326,14 +327,14 @@ async def set_excluded_links_handler(client, message):
     if args[0].lower() == "reset":
         await set_excluded_links(message.chat.id, [])  # Xóa danh sách loại trừ
         await message.reply_msg(
-            "Danh sách domain loại trừ đã được xóa."
+            bq("Danh sách domain loại trừ đã được xóa.")
         )
         return
 
     # Lưu danh sách domain loại trừ
     await set_excluded_links(message.chat.id, args)
     await message.reply_msg(
-        f"Danh sách domain loại trừ đã được cập nhật: {', '.join(args)}"
+        bq(f"Danh sách domain loại trừ đã được cập nhật: {', '.join(args)}")
     )
     
 @app.on_message(filters.text & filters.group, group=6)
@@ -391,12 +392,12 @@ async def handle_links_in_group(client, message: Message):
             continue
         text += f"<a href='tg://user?id={admin.user.id}'>\u2063</a>"
 
-    await message.reply_msg(text)
+    await message.reply_msg(bq(text))
 
 @app.on_message(filters.command("leave", COMMAND_HANDLER) & filters.user(SUDO))
 async def leave_a_chat(bot, message):
     if len(message.command) == 1:
-        return await message.reply("Cho tôi id trò chuyện")
+        return await message.reply(bq("Cho tôi id trò chuyện"))
     chat = message.command[1]
     try:
         chat = int(chat)
@@ -409,12 +410,12 @@ async def leave_a_chat(bot, message):
         reply_markup = InlineKeyboardMarkup(buttons)
         await bot.send_message(
             chat_id=chat,
-            text="<b>Này các bạn, \nÔng chủ tôi đã nói là tôi phải đi rồi! Nếu bạn muốn bổ sung thêm cho bot này, vui lòng liên hệ với chủ sở hữu của bot này.</b>",
+            text=bq("<b>Này các bạn, \nÔng chủ tôi đã nói là tôi phải đi rồi! Nếu bạn muốn bổ sung thêm cho bot này, vui lòng liên hệ với chủ sở hữu của bot này.</b>"),
             reply_markup=reply_markup,
         )
         await bot.leave_chat(chat)
     except Exception as e:
-        await message.reply(f"Error - {e}")
+        await message.reply(bq(f"Error - {e}"))
         await bot.leave_chat(chat)
 
 @app.on_message(filters.command(["tagid"], COMMAND_HANDLER))
@@ -422,16 +423,16 @@ async def tag_by_id(client, message):
     # Kiểm tra xem có nội dung sau lệnh hay không
     if len(message.command) < 2:
         return await message.reply(
-            "Vui lòng cung cấp danh sách ID và nội dung.\n"
+            bq("Vui lòng cung cấp danh sách ID và nội dung.\n"
             "Ví dụ:\n"
-            "```\n/tagid 123456789 Người 1 - 987654321 Người 2\n```"
+            "```\n/tagid 123456789 Người 1 - 987654321 Người 2\n```")
         )
     
     try:
         # Lấy toàn bộ nội dung sau lệnh
         text = " ".join(message.command[1:])
         if not text:
-            return await message.reply("Vui lòng cung cấp danh sách ID và nội dung hợp lệ.")
+            return await message.reply(bq("Vui lòng cung cấp danh sách ID và nội dung hợp lệ."))
 
         # Tách các cặp ID - Nội dung bằng dấu " - "
         parts = text.split(" - ")
@@ -470,8 +471,8 @@ async def tag_by_id(client, message):
         # Kiểm tra kết quả
         if not mentions:
             return await message.reply(
-                "Không có ID hợp lệ để tag.\n"
-                f"Danh sách lỗi:\n- " + "\n- ".join(invalid_ids) if invalid_ids else ""
+                bq("Không có ID hợp lệ để tag.\n"
+                f"Danh sách lỗi:\n- " + "\n- ".join(invalid_ids) if invalid_ids else "")
             )
 
         # Gửi tin nhắn với tất cả mention
@@ -480,21 +481,21 @@ async def tag_by_id(client, message):
             mention_text += "\n\nID không hợp lệ hoặc không tồn tại:\n- " + "\n- ".join(invalid_ids)
 
         await message.reply(
-            mention_text,
+            bq(mention_text),
             disable_web_page_preview=True
         )
         
     except Exception as e:
         LOGGER.error(f"Lỗi khi xử lý lệnh tagid: {e}")
-        await message.reply(f"Đã xảy ra lỗi: {str(e)}")
+        await message.reply(bq(f"Đã xảy ra lỗi: {str(e)}"))
 
 @app.on_message(filters.command(["dsadmin"], COMMAND_HANDLER))
 @capture_err
 async def adminlist(_, message):
     if message.chat.type == enums.ChatType.PRIVATE:
-        return await message.reply("Lệnh này chỉ dành cho nhóm")
+        return await message.reply(bq("Lệnh này chỉ dành cho nhóm"))
     try:
-        msg = await message.reply_msg(f"Đang lấy danh sách quản trị viên trong {message.chat.title}..")
+        msg = await message.reply_msg(bq(f"Đang lấy danh sách quản trị viên trong {message.chat.title}.."))
         administrators = []
         async for m in app.get_chat_members(
             message.chat.id, filter=enums.ChatMembersFilter.ADMINISTRATORS
@@ -504,10 +505,10 @@ async def adminlist(_, message):
 
         res = "".join(f"💠 {i}\n" for i in administrators)
         return await msg.edit_msg(
-            f"Admin trong nhóm <b>{message.chat.title}</b> ({message.chat.id}):\n{res}"
+            bq(f"Admin trong nhóm <b>{message.chat.title}</b> ({message.chat.id}):\n{res}")
         )
     except Exception as e:
-        await message.reply(f"ERROR: {str(e)}")
+        await message.reply(bq(f"ERROR: {str(e)}"))
 
 @app.on_message(filters.command(["suttoi"], COMMAND_HANDLER))
 @capture_err
@@ -529,7 +530,7 @@ async def suttoi(_, message):
     
     # Gửi tin nhắn hỏi với nút
     await message.reply_text(
-        f"Này {message.from_user.mention}, bạn muốn làm gì? Hãy suy nghĩ kĩ nhé!",
+        bq(f"Này {message.from_user.mention}, bạn muốn làm gì? Hãy suy nghĩ kĩ nhé!"),
         reply_markup=keyboard
     )
 
@@ -553,29 +554,29 @@ async def suttoi_callback(_, callback_query):
 
         # Xử lý hành động
         if action == "cancel":
-            await callback_query.message.edit_text("Đã huỷ yêu cầu, có lẽ bạn đã suy nghĩ lại.")
+            await callback_query.message.edit_text(bq("Đã huỷ yêu cầu, có lẽ bạn đã suy nghĩ lại."))
         elif action == "kick":
             await callback_query.message.chat.ban_member(user_id)
             await callback_query.message.chat.unban_member(user_id)
             response_text = f"Người dùng {callback_query.from_user.mention} đã tự đá mình khỏi nhóm. Có lẽ hắn ta đang thất vọng 😕"
             if reason:
                 response_text += f"\n<b>Lý do</b>: {reason}"
-            await callback_query.message.edit_text(response_text)
+            await callback_query.message.edit_text(bq(response_text))
         elif action == "ban":
             await callback_query.message.chat.ban_member(user_id)
             response_text = f"Người dùng {callback_query.from_user.mention} đã tự cấm mình khỏi nhóm. Có lẽ hắn ta đang tuyệt vọng 😱"
             if reason:
                 response_text += f"\n<b>Lý do</b>: {reason}"
-            await callback_query.message.edit_text(response_text)
+            await callback_query.message.edit_text(bq(response_text))
 
     except RPCError as ef:
-        await callback_query.message.edit_text(f"Đã có lỗi xảy ra: {str(ef)}")
+        await callback_query.message.edit_text(bq(f"Đã có lỗi xảy ra: {str(ef)}"))
     except Exception as err:
-        await callback_query.message.edit_text(f"LỖI: {err}")
+        await callback_query.message.edit_text(bq(f"LỖI: {err}"))
         
 @app.on_message(filters.command("users", COMMAND_HANDLER) & filters.user(SUDO))
 async def list_users(_, message):
-    msg = await message.reply("Đang lấy danh sách thành viên")
+    msg = await message.reply(bq("Đang lấy danh sách thành viên"))
     
     users_cursor = await db.get_all_users()  # Lấy toàn bộ người dùng trong 'userlist'
     gbanned_users_cursor = await db.get_all_gbanned_users()  # Lấy toàn bộ người dùng bị cấm global từ 'gban'
@@ -597,17 +598,17 @@ async def list_users(_, message):
         out = "Không có user nào được lưu trong DB."
     
     try:
-        await msg.edit_text(out)
+        await msg.edit_text(bq(out))
     except MessageTooLong:
         with open("users.txt", "w+") as outfile:
             outfile.write(out)
-        await message.reply_document("users.txt", caption="Danh sách người dùng bị cấm")
+        await message.reply_document("users.txt", caption=bq("Danh sách người dùng bị cấm"))
         await msg.delete()
 
 
 @app.on_message(filters.command("chats", COMMAND_HANDLER) & filters.user(SUDO))
 async def list_chats(_, message):
-    msg = await message.reply("Đang lấy danh sách trò chuyện")
+    msg = await message.reply(bq("Đang lấy danh sách trò chuyện"))
     chats = await db.get_all_chats()
     out = "Các đoạn chat được lưu trong DB:\n\n"
     async for chat in chats:
@@ -616,16 +617,16 @@ async def list_chats(_, message):
             out += "( Đã cấm )"
         out += "\n"
     try:
-        await msg.edit_text(out)
+        await msg.edit_text(bq(out))
     except MessageTooLong:
         with open("chats.txt", "w+") as outfile:
             outfile.write(out)
-        await message.reply_document("chats.txt", caption="Danh sách trò chuyện")
+        await message.reply_document("chats.txt", caption=bq("Danh sách trò chuyện"))
         await msg.delete_msg()
 
 @app.on_message(filters.command("allusers", COMMAND_HANDLER) & filters.user(SUDO))
 async def all_users(_, message):
-    msg = await message.reply("Đang lấy toàn bộ dữ liệu người dùng")
+    msg = await message.reply(bq("Đang lấy toàn bộ dữ liệu người dùng"))
     
     # Lấy toàn bộ người dùng từ collection 'peers'
     users_cursor = await peers_db.get_all_peers()
@@ -651,9 +652,9 @@ async def all_users(_, message):
         out = "Không có dữ liệu người dùng nào trong DB."
     
     try:
-        await msg.edit_text(out)
+        await msg.edit_text(bq(out))
     except MessageTooLong:
         with open("users.txt", "w+") as outfile:
             outfile.write(out)
-        await message.reply_document("users.txt", caption="Danh sách toàn bộ người dùng trong DB")
+        await message.reply_document("users.txt", caption=bq("Danh sách toàn bộ người dùng trong DB"))
         await msg.delete()

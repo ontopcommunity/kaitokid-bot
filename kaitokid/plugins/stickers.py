@@ -29,7 +29,7 @@ from pyrogram.raw.types import (
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from kaitokid import app
 from kaitokid.helper import fetch, use_chat_lang
-from kaitokid.helper.functions import get_sender
+from kaitokid.helper.functions import get_sender, bq
 from kaitokid.helper.upload_progress import send_with_progress
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.vars import COMMAND_HANDLER, LOG_CHANNEL, SUDO
@@ -305,28 +305,28 @@ async def convert_video(filename: str) -> str:
 @capture_err
 async def memify(_, message):
     if message.chat.type != enums.ChatType.GROUP and message.chat.type != enums.ChatType.SUPERGROUP:
-        return await message.reply("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm ví dụ như @chatcongnghelo để sử dụng.")
+        return await message.reply(bq("Lệnh này chỉ hỗ trợ trong nhóm. Hãy tham gia nhóm ví dụ như @chatcongnghelo để sử dụng."))
     if not message.reply_to_message:
         await message.reply_msg(
-            "Vui lòng trả lời một sticker, ảnh hoặc video. Sử dụng dấu ; để phân tách văn bản trên và dưới."
+            bq("Vui lòng trả lời một sticker, ảnh hoặc video. Sử dụng dấu ; để phân tách văn bản trên và dưới.")
         )
         return
 
     reply = message.reply_to_message
     if not (reply.sticker or reply.photo or reply.video or reply.animation or reply.document):
         await message.reply_msg(
-            "Vui lòng reply đến một sticker, ảnh, video, sticker động hoặc GIF."
+            bq("Vui lòng reply đến một sticker, ảnh, video, sticker động hoặc GIF.")
         )
         return
 
     if not message.text or len(message.text.split()) < 2:
         await message.reply_msg(
-            "Vui lòng cung cấp văn bản cho meme, ví dụ: /mmf Văn bản trên;Văn bản dưới"
+            bq("Vui lòng cung cấp văn bản cho meme, ví dụ: /mmf Văn bản trên;Văn bản dưới")
         )
         return
 
     # Thông báo đang xử lý
-    processing_msg = await message.reply_msg("Đang xử lý...")
+    processing_msg = await message.reply_msg(bq("Đang xử lý..."))
 
     webp = None
     png = None
@@ -369,7 +369,7 @@ async def memify(_, message):
                 processing_msg,
                 lambda p: message.reply_video(
                     output_file,
-                    caption="Meme Video/GIF by KaitoKid",
+                    caption=bq("Meme Video/GIF by KaitoKid"),
                     disable_notification=True,
                     progress=p,
                 ),
@@ -386,7 +386,7 @@ async def memify(_, message):
             webp, png = await draw_meme_text(file_path, message.text.split(None, 1)[1].strip())
             await processing_msg.delete()
             await gather(
-                message.reply_document(png, caption="Meme PNG by KaitoKid"),
+                message.reply_document(png, caption=bq("Meme PNG by KaitoKid")),
                 message.reply_sticker(webp, emoji="😄", disable_notification=True)
             )
         else:
@@ -397,7 +397,7 @@ async def memify(_, message):
             webp, png = await draw_meme_text(file_path, message.text.split(None, 1)[1].strip())
             await processing_msg.delete()
             await gather(
-                message.reply_document(png, caption="Meme PNG by KaitoKid"),
+                message.reply_document(png, caption=bq("Meme PNG by KaitoKid")),
                 message.reply_sticker(webp, emoji="😄", disable_notification=True)
             )
 
@@ -407,7 +407,7 @@ async def memify(_, message):
             await processing_msg.edit(f"Lỗi: {str(err)}")
         except Exception:
             try:
-                await message.reply_text(f"Lỗi: {str(err)}", quote=True)
+                await message.reply_text(bq(f"Lỗi: {str(err)}"), quote=True)
             except Exception:
                 pass
     finally:
@@ -422,12 +422,12 @@ async def memify(_, message):
 @use_chat_lang()
 async def getsticker_(self: Client, ctx: Message, strings):
     if not ctx.reply_to_message:
-        return await ctx.reply_msg(strings("not_sticker"))
+        return await ctx.reply_msg(bq(strings("not_sticker")))
     sticker = ctx.reply_to_message.sticker
     if not sticker:
-        return await ctx.reply_msg("Chỉ hỗ trợ sticker..")
+        return await ctx.reply_msg(bq("Chỉ hỗ trợ sticker.."))
     if sticker.is_animated:
-        return await ctx.reply_msg(strings("no_anim_stick"))
+        return await ctx.reply_msg(bq(strings("no_anim_stick")))
     with tempfile.TemporaryDirectory() as tempdir:
         path = os.path.join(tempdir, "getsticker")
         sticker_file = await self.download_media(
@@ -446,20 +446,20 @@ async def getsticker_(self: Client, ctx: Message, strings):
 async def getstickerid(_, ctx: Message):
     if ctx.reply_to_message.sticker:
         await ctx.reply_msg(
-            "ID của nhãn dán này là: <code>{stickerid}</code>".format(
+            bq("ID của nhãn dán này là: <code>{stickerid}</code>".format(
                 stickerid=ctx.reply_to_message.sticker.file_id
-            )
+            ))
         )
 
 @app.on_message(filters.command("unkang", COMMAND_HANDLER) & filters.reply)
 @use_chat_lang()
 async def unkangs(self: Client, ctx: Message, strings):
     if not ctx.from_user:
-        return await ctx.reply_msg(strings("unkang_anon"))
+        return await ctx.reply_msg(bq(strings("unkang_anon")))
     if sticker := ctx.reply_to_message.sticker:
         if str(ctx.from_user.id) not in sticker.set_name:
-            return await ctx.reply_msg(strings("unkang_no"))
-        pp = await ctx.reply_msg(strings("unkang_msg"))
+            return await ctx.reply_msg(bq(strings("unkang_no")))
+        pp = await ctx.reply_msg(bq(strings("unkang_msg")))
         try:
             decoded = FileId.decode(sticker.file_id)
             sticker = InputDocument(
@@ -468,11 +468,11 @@ async def unkangs(self: Client, ctx: Message, strings):
                 file_reference=decoded.file_reference,
             )
             await app.invoke(RemoveStickerFromSet(sticker=sticker))
-            await pp.edit_msg(strings("unkang_success"))
+            await pp.edit_msg(bq(strings("unkang_success")))
         except Exception as e:
-            await pp.edit_msg(strings("unkang_error").format(e=e))
+            await pp.edit_msg(bq(strings("unkang_error").format(e=e)))
     else:
-        await ctx.reply_msg(strings("unkang_help").format(c=self.me.username), del_in=6)
+        await ctx.reply_msg(bq(strings("unkang_help").format(c=self.me.username)), del_in=6)
 
 @app.on_message(filters.command("kang", COMMAND_HANDLER))
 @use_chat_lang()
@@ -480,11 +480,11 @@ async def kang_sticker(self: Client, ctx: Message, strings):
     # Chạy cả acc thường, bot, acc dùng kênh: pack đặt theo id người/kênh gửi.
     sender_id, _ = get_sender(ctx)
     if sender_id is None:
-        return await ctx.reply_msg(strings("anon_warn"), del_in=6)
+        return await ctx.reply_msg(bq(strings("anon_warn")), del_in=6)
     # Tên pack không chứa dấu trừ nên dùng trị tuyệt đối của id.
     pack_uid = abs(sender_id)
     sender_username = ctx.from_user.username if ctx.from_user else None
-    prog_msg = await ctx.reply_msg(strings("kang_msg"))
+    prog_msg = await ctx.reply_msg(bq(strings("kang_msg")))
     sticker_emoji = "🤔"
     packnum = 0
     packname_found = False
@@ -523,7 +523,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                 animated = True
         elif reply.sticker:
             if not reply.sticker.file_name:
-                return await prog_msg.edit_msg(strings("stick_no_name"))
+                return await prog_msg.edit_msg(bq(strings("stick_no_name")))
             if reply.sticker.emoji:
                 sticker_emoji = reply.sticker.emoji
             animated = reply.sticker.is_animated
@@ -533,7 +533,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
             elif not reply.sticker.file_name.endswith(".tgs"):
                 resize = True
         else:
-            return await prog_msg.edit_msg("Tôi không thể thêm kiểu sticker này.")
+            return await prog_msg.edit_msg(bq("Tôi không thể thêm kiểu sticker này."))
 
         pack_prefix = "anim" if animated else "vid" if videos else "a"
         packname = f"{pack_prefix}_{pack_uid}_by_{self.me.username}"
@@ -578,7 +578,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                 with open(filename, mode="wb") as f:
                     f.write(r.read())
         except Exception as r_e:
-            return await prog_msg.edit_msg(f"{r_e.__class__.__name__} : {r_e}")
+            return await prog_msg.edit_msg(bq(f"{r_e.__class__.__name__} : {r_e}"))
         if len(ctx.command) > 2:
             if ctx.command[2].isdigit() and int(ctx.command[2]) > 0:
                 packnum = ctx.command.pop(2)
@@ -590,14 +590,14 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                 )
             resize = True
     else:
-        return await prog_msg.edit_msg(strings("kang_help"))
+        return await prog_msg.edit_msg(bq(strings("kang_help")))
     try:
         if resize:
             filename = resize_image(filename)
         elif convert:
             filename = await convert_video(filename)
             if filename is False:
-                return await prog_msg.edit_msg("Error", del_in=6)
+                return await prog_msg.edit_msg(bq("Error"), del_in=6)
         max_stickers = 50 if animated else 120
         while not packname_found:
             try:
@@ -630,7 +630,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
         msg_ = media.updates[-1].message
         stkr_file = msg_.media.document
         if packname_found:
-            await prog_msg.edit_msg(strings("exist_pack"))
+            await prog_msg.edit_msg(bq(strings("exist_pack")))
             await self.invoke(
                 AddStickerToSet(
                     stickerset=InputStickerSetShortName(short_name=packname),
@@ -645,7 +645,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                 )
             )
         else:
-            await prog_msg.edit_msg(strings("new_packs"))
+            await prog_msg.edit_msg(bq(strings("new_packs")))
             # Tên người/kênh gửi (kênh không có first_name riêng).
             _, sender_name = get_sender(ctx)
             stkr_title = f"{sender_name or 'KaitoKid'}'s "
@@ -675,7 +675,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                 )
             except PeerIdInvalid:
                 return await prog_msg.edit_msg(
-                    strings("please_start_msg"),
+                    bq(strings("please_start_msg")),
                     reply_markup=InlineKeyboardMarkup(
                         [
                             [
@@ -689,9 +689,9 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                 )
 
     except BadRequest:
-        return await prog_msg.edit_msg(strings("pack_full"))
+        return await prog_msg.edit_msg(bq(strings("pack_full")))
     except Exception as all_e:
-        await prog_msg.edit_msg(f"{all_e.__class__.__name__} : {all_e}")
+        await prog_msg.edit_msg(bq(f"{all_e.__class__.__name__} : {all_e}"))
     else:
         markup = InlineKeyboardMarkup(
             [
@@ -704,7 +704,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
             ]
         )
         await prog_msg.edit_msg(
-            strings("kang_success").format(emot=sticker_emoji),
+            bq(strings("kang_success").format(emot=sticker_emoji)),
             reply_markup=markup,
         )
         await self.delete_messages(
@@ -719,9 +719,9 @@ async def kang_sticker(self: Client, ctx: Message, strings):
 @use_chat_lang()
 async def tosticker(self: Client, ctx: Message, strings):
     if not ctx.reply_to_message or not ctx.reply_to_message.media:
-        return await ctx.reply_msg("Vui lòng trả lời một ảnh, video, hoặc GIF!", del_in=6)
+        return await ctx.reply_msg(bq("Vui lòng trả lời một ảnh, video, hoặc GIF!"), del_in=6)
 
-    prog_msg = await ctx.reply_msg("Đang chuyển đổi thành sticker...")
+    prog_msg = await ctx.reply_msg(bq("Đang chuyển đổi thành sticker..."))
     sticker_emoji = "🤔"
     resize = False
     convert = False
@@ -745,7 +745,7 @@ async def tosticker(self: Client, ctx: Message, strings):
     ):
         convert = True
     else:
-        await prog_msg.edit_msg("Định dạng không hỗ trợ! Chỉ hỗ trợ ảnh, video, hoặc GIF.", del_in=6)
+        await prog_msg.edit_msg(bq("Định dạng không hỗ trợ! Chỉ hỗ trợ ảnh, video, hoặc GIF."), del_in=6)
         return
 
     # Download media
@@ -755,7 +755,7 @@ async def tosticker(self: Client, ctx: Message, strings):
             file_name=os.path.join(tempdir, "sticker_input")
         )
         if not filename:
-            await prog_msg.edit_msg("Không thể tải xuống tệp!", del_in=6)
+            await prog_msg.edit_msg(bq("Không thể tải xuống tệp!"), del_in=6)
             return
 
         try:
@@ -765,7 +765,7 @@ async def tosticker(self: Client, ctx: Message, strings):
             elif convert:
                 filename = await convert_video(filename)
                 if filename is False:
-                    await prog_msg.edit_msg("Lỗi khi chuyển đổi video/GIF!", del_in=6)
+                    await prog_msg.edit_msg(bq("Lỗi khi chuyển đổi video/GIF!"), del_in=6)
                     return
 
             # Send sticker
@@ -776,7 +776,7 @@ async def tosticker(self: Client, ctx: Message, strings):
             await prog_msg.delete()
 
         except Exception as e:
-            await prog_msg.edit_msg(f"Lỗi: {str(e)}", del_in=6)
+            await prog_msg.edit_msg(bq(f"Lỗi: {str(e)}"), del_in=6)
         finally:
             # Cleanup
             try:

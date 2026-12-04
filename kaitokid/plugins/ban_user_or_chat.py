@@ -18,6 +18,7 @@ from kaitokid import app
 from kaitokid.helper.localization import use_chat_lang
 from kaitokid.log_channel import send_log
 from kaitokid.vars import COMMAND_HANDLER, SUDO, SUPPORT_CHAT
+from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
@@ -98,7 +99,7 @@ async def ban_reply(_, ctx: Message):
     isban, alesan = await db.get_ban_status(ctx.from_user.id)
     if isban:
         await ctx.reply_msg(
-            f'Tôi rất tiếc, Bạn bị cấm sử dụng Tôi. \nLý do: {alesan["reason"]}'
+            bq(f'Tôi rất tiếc, Bạn bị cấm sử dụng Tôi. \nLý do: {alesan["reason"]}')
         )
         await ctx.stop_propagation()
 
@@ -147,7 +148,7 @@ async def grp_bd(self: Client, ctx: Message, strings):
 @app.on_message(filters.command("banuser", COMMAND_HANDLER) & filters.user(SUDO))
 async def ban_a_user(bot, message):
     if len(message.command) == 1:
-        return await message.reply("Đưa cho tôi user id / username")
+        return await message.reply(bq("Đưa cho tôi user id / username"))
     r = message.text.split(None)
     if len(r) > 2:
         reason = message.text.split(None, 2)[2]
@@ -163,28 +164,28 @@ async def ban_a_user(bot, message):
         k = await bot.get_users(chat)
     except PeerIdInvalid:
         return await message.reply(
-            "Đây là người dùng không hợp lệ, hãy đảm bảo rằng tôi đã gặp họ trước đây."
+            bq("Đây là người dùng không hợp lệ, hãy đảm bảo rằng tôi đã gặp họ trước đây.")
         )
     except IndexError:
-        return await message.reply("Đây có thể là một kênh, hãy đảm bảo đó là một người dùng.")
+        return await message.reply(bq("Đây có thể là một kênh, hãy đảm bảo đó là một người dùng."))
     except Exception as e:
-        return await message.reply(f"Error - {e}")
+        return await message.reply(bq(f"Error - {e}"))
     else:
         isban, alesan = await db.get_ban_status(k.id)
         if isban:
             return await message.reply(
-                f"{k.mention} đã bị cấm rồi \n<b>Lý do:</b> {alesan['reason']}"
+                bq(f"{k.mention} đã bị cấm rồi \n<b>Lý do:</b> {alesan['reason']}")
             )
         await db.ban_user(k.id, reason)
         await message.reply(
-            f"Đã cấm người dùng thành công {k.mention}!!\n<b>Lý do:</b> {reason}"
+            bq(f"Đã cấm người dùng thành công {k.mention}!!\n<b>Lý do:</b> {reason}")
         )
 
 
 @app.on_message(filters.command("unbanuser", COMMAND_HANDLER) & filters.user(SUDO))
 async def unban_a_user(bot, message):
     if len(message.command) == 1:
-        return await message.reply("Đưa cho tôi user id / username")
+        return await message.reply(bq("Đưa cho tôi user id / username"))
     r = message.text.split(None)
     chat = message.text.split(None, 2)[1] if len(r) > 2 else message.command[1]
     try:
@@ -196,25 +197,25 @@ async def unban_a_user(bot, message):
         k = await bot.get_users(chat)
     except PeerIdInvalid:
         return await message.reply(
-            "Đây là một người dùng không hợp lệ, hãy chắc chắn rằng tôi đã gặp anh ấy trước đây."
+            bq("Đây là một người dùng không hợp lệ, hãy chắc chắn rằng tôi đã gặp anh ấy trước đây.")
         )
     except IndexError:
-        return await message.reply("Đây có thể là một kênh, hãy chắc chắn rằng đó là một người dùng.")
+        return await message.reply(bq("Đây có thể là một kênh, hãy chắc chắn rằng đó là một người dùng."))
     except Exception as e:
-        return await message.reply(f"Lỗi - {e}")
+        return await message.reply(bq(f"Lỗi - {e}"))
     
     is_banned, user_data = await db.get_ban_status(k.id)
     if not is_banned:
-        return await message.reply(f"{k.mention} chưa bị cấm.")
+        return await message.reply(bq(f"{k.mention} chưa bị cấm."))
     
     await db.remove_ban(user_data["_id"])  # Thay k.id bằng user_data["_id"]
-    await message.reply(f"Người dùng đã bỏ cấm thành công {k.mention}!!!")
+    await message.reply(bq(f"Người dùng đã bỏ cấm thành công {k.mention}!!!"))
 
 
 @app.on_message(filters.command("disablechat", COMMAND_HANDLER) & filters.user(SUDO))
 async def disable_chat(bot, message):
     if len(message.command) == 1:
-        return await message.reply("Cho tôi một ID trò chuyện")
+        return await message.reply(bq("Cho tôi một ID trò chuyện"))
     r = message.text.split(None)
     if len(r) > 2:
         reason = message.text.split(None, 2)[2]
@@ -225,16 +226,16 @@ async def disable_chat(bot, message):
     try:
         chat_ = int(chat)
     except:
-        return await message.reply("Cho Tôi Một ID Trò Chuyện Hợp Lệ")
+        return await message.reply(bq("Cho Tôi Một ID Trò Chuyện Hợp Lệ"))
     cha_t = await db.get_chat(chat_)
     if not cha_t:
-        return await message.reply("Không Tìm Thấy Cuộc Trò Chuyện Trong DB")
+        return await message.reply(bq("Không Tìm Thấy Cuộc Trò Chuyện Trong DB"))
     if cha_t["is_disabled"]:
         return await message.reply(
             f"Cuộc trò chuyện này đã bị vô hiệu hóa rồi:\nLý do-<code> {cha_t['reason']} </code>"
         )
     await db.disable_chat(chat_, reason)
-    await message.reply("Trò chuyện bị vô hiệu hóa thành công")
+    await message.reply(bq("Trò chuyện bị vô hiệu hóa thành công"))
     try:
         buttons = [
             [InlineKeyboardButton("Support", url=f"https://t.me/{SUPPORT_CHAT}")]
@@ -247,22 +248,22 @@ async def disable_chat(bot, message):
         )
         await bot.leave_chat(chat_)
     except Exception as e:
-        await message.reply(f"Lỗi - {e}")
+        await message.reply(bq(f"Lỗi - {e}"))
 
 
 @app.on_message(filters.command("enablechat", COMMAND_HANDLER) & filters.user(SUDO))
 async def re_enable_chat(_, ctx: Message):
     if len(ctx.command) == 1:
-        return await ctx.reply("Cho tôi một ID trò chuyện")
+        return await ctx.reply(bq("Cho tôi một ID trò chuyện"))
     chat = ctx.command[1]
     try:
         chat_ = int(chat)
     except:
-        return await ctx.reply("Cho Tôi Một ID Trò Chuyện Hợp Lệ")
+        return await ctx.reply(bq("Cho Tôi Một ID Trò Chuyện Hợp Lệ"))
     sts = await db.get_chat(int(chat))
     if not sts:
-        return await ctx.reply("Không Tìm Thấy Cuộc Trò Chuyện Trong DB !")
+        return await ctx.reply(bq("Không Tìm Thấy Cuộc Trò Chuyện Trong DB !"))
     if not sts.get("is_disabled"):
-        return await ctx.reply("Cuộc trò chuyện này chưa bị vô hiệu hóa.")
+        return await ctx.reply(bq("Cuộc trò chuyện này chưa bị vô hiệu hóa."))
     await db.re_enable_chat(chat_)
-    await ctx.reply("Trò chuyện được kích hoạt lại thành công")
+    await ctx.reply(bq("Trò chuyện được kích hoạt lại thành công"))

@@ -7,7 +7,7 @@ from pyrogram.types import Message
 from kaitokid import app
 from kaitokid.core.decorator.errors import capture_err
 from kaitokid.helper import use_chat_lang
-from kaitokid.helper.functions import (
+from kaitokid.helper.functions import (bq,
     DAILY_LIMIT,
     is_daily_unlimited,
     rate_day,
@@ -227,12 +227,12 @@ async def daoly(_, ctx: Message, strings):
     và nhắc đến người dùng trong câu trả lời.
     """
     # Gửi một tin nhắn tạm thời để thông báo đang xử lý
-    msg = await ctx.reply_msg("Đang xử lý đạo lý...", quote=True)
+    msg = await ctx.reply_msg(bq("Đang xử lý đạo lý..."), quote=True)
 
     try:
         # Kiểm tra xem tin nhắn có phải từ người dùng hợp lệ không
         if not ctx.from_user:
-            await msg.edit_msg("Lệnh này chỉ dành cho người dùng, không phải kênh hoặc nhóm ẩn danh!")
+            await msg.edit_msg(bq("Lệnh này chỉ dành cho người dùng, không phải kênh hoặc nhóm ẩn danh!"))
             return
 
         # Lấy ID người gửi và ID chat
@@ -249,7 +249,7 @@ async def daoly(_, ctx: Message, strings):
             )
             if used >= DAILY_LIMIT:
                 await msg.edit_msg(
-                    f"🚫 Bạn đã dùng hết {DAILY_LIMIT} lượt lệnh /{command} hôm nay. Hãy thử lại vào ngày mai! 😊"
+                    bq(f"🚫 Bạn đã dùng hết {DAILY_LIMIT} lượt lệnh /{command} hôm nay. Hãy thử lại vào ngày mai! 😊")
                 )
                 return
 
@@ -264,7 +264,7 @@ async def daoly(_, ctx: Message, strings):
         )
         
         # Gửi tin nhắn HTML
-        await ctx.reply_msg(response_text, quote=True)
+        await ctx.reply_msg(bq(response_text), quote=True)
         
         # Cập nhật trạng thái sử dụng lệnh của người dùng trong cơ sở dữ liệu
         # (admin không tính lượt).
@@ -278,5 +278,5 @@ async def daoly(_, ctx: Message, strings):
         # Ghi log lỗi nếu có vấn đề xảy ra
         LOGGER.error(f"Lỗi trong lệnh daoly: {str(e)}")
         # Cập nhật tin nhắn lỗi cho người dùng
-        await msg.edit_msg("Lỗi, vui lòng thử lại sau! 😔")
+        await msg.edit_msg(bq("Lỗi, vui lòng thử lại sau! 😔"))
 
