@@ -163,3 +163,9 @@ CREATE TABLE IF NOT EXISTS kk_game_balance (
     balance BIGINT NOT NULL DEFAULT 500000,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- wavmp3: chuyển file WAV sang MP3 theo từng nhóm (mặc định tắt).
+CREATE TABLE IF NOT EXISTS kk_wavmp3 (
+    chat_id BIGINT PRIMARY KEY,
+    enabled BOOLEAN NOT NULL DEFAULT FALSE
+);

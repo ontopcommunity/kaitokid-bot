@@ -45,3 +45,4 @@ standard-imghdr
 dnspython
 yt-dlp
 qrcode[pil]
+imageio-ffmpeg
