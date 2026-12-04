@@ -9,7 +9,6 @@ from pyrogram.types import Message
 
 from kaitokid import app
 from kaitokid.vars import SUDO, TZ
-from kaitokid.helper.functions import bq
 
 # Giới hạn lượt dùng lệnh mỗi ngày (tính theo từng lệnh, theo giờ VN).
 # Chủ bot (SUDO) không giới hạn; người khác tối đa 10 lượt/ngày/lệnh.
