@@ -1,6 +1,8 @@
 import asyncio
 import os
+import shutil
 import tempfile
+import time
 from logging import getLogger
 
 from pyrogram import filters
@@ -9,7 +11,7 @@ from pyrogram.types import Message
 from kaitokid import app
 from kaitokid.core.decorator.permissions import require_admin
 from kaitokid.helper.functions import bq
-from kaitokid.vars import COMMAND_HANDLER
+from kaitokid.vars import API_HASH, API_ID, COMMAND_HANDLER
 from database.wavmp3_db import is_wavmp3_enabled, set_wavmp3, toggle_wavmp3
 
 LOGGER = getLogger("KaitoKid")
@@ -18,8 +20,15 @@ __MODULE__ = "WavMp3"
 __HELP__ = """
 <blockquote><b>Chuyển file âm thanh WAV sang MP3</b>
 Khi bật, bot tự chuyển file .wav gửi trong nhóm thành file .mp3 và gửi lại.
+Trong lúc chuyển, bot hiện tin trạng thái (đang tải / đang chuyển / đang gửi, kèm %),
+xong thì tự xóa tin trạng thái.
 Mặc định: <b>tắt</b> (gửi file wav sẽ không có phản ứng).
 Chỉ nhận file .wav (âm thanh hoặc tài liệu); file khác sẽ bị bỏ qua.
+
+<b>Giới hạn:</b>
+- File ≤ 20MB: bot tự tải + gửi (Bot API).
+- File 20MB – 1GB: cần gắn tài khoản người dùng (biến WAVMP3_USER_SESSION
+trên Render) để tải/gửi qua MTProto; file MP3 &gt; 50MB sẽ gửi từ tài khoản đó.
 
 <b>Lệnh (chỉ admin nhóm):</b>
 <code>/wavmp3</code> — bật/tắt
@@ -28,9 +37,26 @@ Chỉ nhận file .wav (âm thanh hoặc tài liệu); file khác sẽ bị bỏ
 </blockquote>
 """
 
-# Bot API chỉ cho bot tải file tối đa 20MB.
-MAX_WAV_SIZE = 20 * 1024 * 1024
+# Bot API: bot chỉ tải file tối đa 20MB, gửi tối đa 50MB.
+MAX_WAV_SIZE_BOT = 20 * 1024 * 1024
+MAX_BOT_UPLOAD = 50 * 1024 * 1024
+# Qua tài khoản người dùng (MTProto) tải được tới 2GB; giới hạn ở 1GB.
+MAX_WAV_SIZE_USER = 1024 * 1024 * 1024
 _WAV_MIMES = {"audio/wav", "audio/x-wav", "audio/vnd.wave", "audio/wave"}
+_USER_SESSION = os.environ.get("WAVMP3_USER_SESSION", "").strip()
+
+_user_client = None
+_user_client_ok = False
+_user_client_tried = False
+
+
+def _fmt_size(n: int) -> str:
+    n = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f}{unit}" if unit == "B" else f"{n:.1f}{unit}"
+        n /= 1024
+    return f"{n:.1f}GB"
 
 
 def _ffmpeg_exe() -> str:
@@ -57,6 +83,103 @@ def _base_name(message: Message) -> str:
     if name.lower().endswith(".wav"):
         name = name[:-4]
     return name or "audio"
+
+
+class _Status:
+    """Tin trạng thái: sửa nội dung có throttle, xóa khi xong."""
+
+    def __init__(self, msg):
+        self.msg = msg
+        self.last_edit = 0.0
+        self.last_text = ""
+
+    async def set(self, text, force=False):
+        if self.msg is None:
+            return
+        now = time.monotonic()
+        if text == self.last_text:
+            return
+        if not force and now - self.last_edit < 1.5:
+            return
+        try:
+            await self.msg.edit_text(bq(text))
+            self.last_edit = now
+            self.last_text = text
+        except Exception:
+            pass
+
+    async def delete(self):
+        if self.msg is None:
+            return
+        try:
+            await self.msg.delete()
+        except Exception:
+            pass
+
+
+class _Progress:
+    """Callback tiến độ (sync) -> lên lịch sửa tin trạng thái, tối đa 2s/lần."""
+
+    def __init__(self, status: _Status, stage: str):
+        self.status = status
+        self.stage = stage
+        self.last_edit = 0.0
+        self.last_pct = -1
+
+    def cb(self, current, total):
+        pct = int(current * 100 / total) if total else 0
+        if pct == self.last_pct:
+            return
+        now = time.monotonic()
+        if now - self.last_edit < 2:
+            return
+        self.last_pct = pct
+        self.last_edit = now
+        try:
+            asyncio.create_task(self.status.set(f"⏳ {self.stage}... {pct}%"))
+        except RuntimeError:
+            pass
+
+
+async def _delete_later(msg, delay: int):
+    await asyncio.sleep(delay)
+    try:
+        await msg.delete()
+    except Exception:
+        pass
+
+
+async def _get_user_client():
+    """Client MTProto (tài khoản người dùng) để tải/gửi file lớn.
+    Cần biến WAVMP3_USER_SESSION (session string Pyrogram). Trả None
+    nếu chưa cấu hình hoặc session lỗi."""
+    global _user_client, _user_client_ok, _user_client_tried
+    if _user_client_ok and _user_client is not None:
+        return _user_client
+    if _user_client_tried:
+        return None
+    _user_client_tried = True
+    if not _USER_SESSION:
+        return None
+    try:
+        from pyrogram import Client
+
+        uc = Client(
+            "wavmp3_user",
+            api_id=API_ID,
+            api_hash=API_HASH,
+            session_string=_USER_SESSION,
+            no_updates=True,
+        )
+        await uc.start()
+        me = await uc.get_me()
+        LOGGER.info("wavmp3 user client started as %s", getattr(me, "id", "?"))
+        _user_client = uc
+        _user_client_ok = True
+        return uc
+    except Exception as e:
+        LOGGER.warning("wavmp3 user client start failed: %s", e)
+        return None
 
 
 @app.on_message(filters.command(["wavmp3"], COMMAND_HANDLER))
@@ -88,17 +211,82 @@ async def wav_to_mp3_handler(_, message: Message):
     if not await is_wavmp3_enabled(message.chat.id):
         return
     media = message.audio or message.document
-    if getattr(media, "file_size", 0) and media.file_size > MAX_WAV_SIZE:
+    size = int(getattr(media, "file_size", 0) or 0)
+
+    # --- chọn đường tải: Bot API tối đa 20MB, lớn hơn cần tài khoản ---
+    use_user = False
+    if size > MAX_WAV_SIZE_USER:
         await message.reply_text(
-            bq("❌ File WAV quá lớn (giới hạn 20MB), bot không chuyển được."),
+            bq(f"❌ File WAV quá lớn ({_fmt_size(size)}), giới hạn 1GB."),
             quote=True,
         )
         return
+    if size > MAX_WAV_SIZE_BOT:
+        if await _get_user_client() is None:
+            await message.reply_text(
+                bq(
+                    "❌ File WAV này lớn hơn 20MB, Bot API không tải được.\n"
+                    "Muốn chuyển file tới 1GB thì cần gắn tài khoản người dùng "
+                    "(WAVMP3_USER_SESSION) cho bot."
+                ),
+                quote=True,
+            )
+            return
+        use_user = True
+
     tmpdir = tempfile.mkdtemp(prefix="wavmp3_")
     wav_path = os.path.join(tmpdir, "input.wav")
     mp3_path = os.path.join(tmpdir, "output.mp3")
+
+    # --- kiểm tra dung lượng đĩa cho file lớn ---
+    if use_user and size:
+        try:
+            free = shutil.disk_usage(tmpdir).free
+        except Exception:
+            free = 0
+        need = int(size * 1.3) + 50 * 1024 * 1024
+        if free and free < need:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+            await message.reply_text(
+                bq(
+                    f"❌ Máy chủ không đủ dung lượng trống để chuyển file "
+                    f"{_fmt_size(size)} (cần ~{_fmt_size(need)})."
+                ),
+                quote=True,
+            )
+            return
+
+    # --- tin trạng thái: phản hồi ngay khi bắt đầu chuyển ---
     try:
-        await message.download(file_name=wav_path)
+        status_msg = await message.reply_text(
+            bq("⏳ Đang chuyển file .wav sang .mp3, chờ xíu..."),
+            quote=True,
+        )
+    except Exception:
+        status_msg = None
+    status = _Status(status_msg)
+
+    try:
+        # --- tải file (kèm % tiến độ) ---
+        prog = _Progress(status, "Đang tải file")
+        if use_user:
+            uc = await _get_user_client()
+            umsg = await uc.get_messages(message.chat.id, message.id)
+            if umsg is None or (not umsg.audio and not umsg.document):
+                await status.set(
+                    "❌ Không lấy được file WAV này (tài khoản chưa vào nhóm này?).",
+                    force=True,
+                )
+                return
+            await uc.download_media(umsg, file_name=wav_path, progress=prog.cb)
+        else:
+            await message.download(file_name=wav_path, progress=prog.cb)
+        if not os.path.exists(wav_path) or os.path.getsize(wav_path) == 0:
+            await status.set("❌ Không tải được file WAV này.", force=True)
+            return
+
+        # --- chuyển sang MP3 ---
+        await status.set("⏳ Đang chuyển sang MP3...", force=True)
         proc = await asyncio.create_subprocess_exec(
             _ffmpeg_exe(),
             "-y",
@@ -115,23 +303,41 @@ async def wav_to_mp3_handler(_, message: Message):
         _, stderr = await proc.communicate()
         if proc.returncode != 0 or not os.path.exists(mp3_path) or os.path.getsize(mp3_path) == 0:
             LOGGER.warning("wav->mp3 convert failed: %s", stderr.decode(errors="ignore")[-500:])
-            await message.reply_text(
-                bq("❌ Không chuyển được file WAV này sang MP3."),
-                quote=True,
-            )
+            await status.set("❌ Không chuyển được file WAV này sang MP3.", force=True)
             return
+
+        # --- gửi file MP3 (kèm % tiến độ) ---
         out_name = _base_name(message) + ".mp3"
-        await message.reply_audio(
-            audio=mp3_path,
-            file_name=out_name,
-            quote=True,
-        )
+        mp3_size = os.path.getsize(mp3_path)
+        prog2 = _Progress(status, "Đang gửi file MP3")
+        if mp3_size <= MAX_BOT_UPLOAD:
+            await message.reply_audio(
+                audio=mp3_path,
+                file_name=out_name,
+                quote=True,
+                progress=prog2.cb,
+            )
+            await status.delete()
+        else:
+            uc = await _get_user_client()
+            if uc is None:
+                await status.set(
+                    "❌ File MP3 lớn hơn 50MB mà chưa gắn tài khoản người dùng để gửi.",
+                    force=True,
+                )
+                return
+            await uc.send_audio(
+                message.chat.id, mp3_path, file_name=out_name, progress=prog2.cb
+            )
+            await status.set(
+                "✅ Đã chuyển xong, file MP3 đã gửi (file lớn nên gửi từ tài khoản của bạn).",
+                force=True,
+            )
+            if status_msg is not None:
+                asyncio.create_task(_delete_later(status_msg, 10))
     except Exception as e:
         LOGGER.warning("wav->mp3 handler error: %s", e)
-        await message.reply_text(
-            bq("❌ Không chuyển được file WAV này sang MP3."),
-            quote=True,
-        )
+        await status.set("❌ Không chuyển được file WAV này sang MP3.", force=True)
     finally:
         for p in (wav_path, mp3_path):
             try:
