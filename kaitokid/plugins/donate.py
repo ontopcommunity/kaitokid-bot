@@ -12,6 +12,9 @@ Lệnh:
   hết 5 phút không có GD mới vẫn giữ nguyên mã QR; bấm Hủy GD thì xóa.
 - /checkgd <nội dung> — CHỈ CHỦ BOT (SUDO): lấy giao dịch mới nhất
   khớp nội dung từ lịch sử bank.
+- /sodumb — CHỈ CHỦ BOT (SUDO), KHÔNG có trong menu/help (chỉ chủ
+  bot biết): đọc số dư MB + giao dịch mới nhất từ API bank, hiện đầy
+  đủ thông tin dạng trích dẫn.
 
 API bank đọc từ env DONATE_BANK_API_URL (đặt trên Render, KHÔNG ghi
 token vào repo vì repo này public). QR VietQR tự vẽ bằng qrcode,
@@ -174,6 +177,38 @@ async def _fetch_bank_txs(rows: int = 20, days: int = 1):
             return d.get("transactions") or []
     except Exception:
         return None
+
+
+async def _fetch_bank_summary(rows: int = 10, days: int = 7):
+    """Đọc API bank: trả về dict gốc {balance, so_du, account_no,
+    provider, transactions} hoặc None nếu lỗi/chưa cấu hình."""
+    if not BANK_API_URL:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=20) as c:
+            r = await c.get(BANK_API_URL, params={"rows": rows, "days": days})
+            if r.status_code != 200:
+                return None
+            d = r.json()
+            if d.get("status") != "success":
+                return None
+            return d
+    except Exception:
+        return None
+
+
+def _newest_tx(txs):
+    """Giao dịch mới nhất theo ngày (bất kể IN/OUT)."""
+    if not txs:
+        return None
+    best = None
+    best_dt = None
+    for t in txs:
+        dt = _parse_tx_date(t.get("transactionDate"))
+        if best is None or (dt is not None and (best_dt is None or dt > best_dt)):
+            best = t
+            best_dt = dt
+    return best
 
 
 def _parse_tx_date(s):
@@ -431,3 +466,52 @@ async def checkgd_cmd(client, message: Message):
         f"🕐 Thời gian: <code>{_tx_time_str(tx)}</code>\n"
         f"🆔 Mã GD: <code>{html.escape(str(tx.get('transactionID') or ''))}</code></blockquote>"
     )
+
+
+# ------------------------------------------------------------------ /sodumb
+@app.on_message(filters.command(["sodumb"], COMMAND_HANDLER) & filters.user(SUDO))
+@new_task
+async def sodumb_cmd(client, message: Message):
+    """CHỈ CHỦ BOT, KHÔNG có trong menu/help: số dư MB + GD mới nhất."""
+    if not BANK_API_URL:
+        return await message.reply(
+            "<blockquote>❌ Chưa cấu hình API bank (DONATE_BANK_API_URL).</blockquote>"
+        )
+    d = await _fetch_bank_summary(rows=10, days=7)
+    if d is None:
+        return await message.reply(
+            bq("❌ Không đọc được số dư bank (API lỗi hoặc chưa cấu hình). Thử lại sau nhé.")
+        )
+    bal = d.get("balance", d.get("so_du"))
+    bal_str = _fmt_vnd(bal) if bal is not None else "Không rõ"
+    acc = str(d.get("account_no") or "VQRQABVBL4288")
+    provider = str(d.get("provider") or "MB Bank")
+    tx = _newest_tx(d.get("transactions") or [])
+    lines = [
+        "💰 <b>SỐ DƯ MB BANK</b>",
+        f"🏦 Ngân hàng: <b>{html.escape(provider)}</b>",
+        f"💳 Tài khoản: <code>{html.escape(acc)}</code>",
+        f"💵 Số dư: <b>{bal_str}</b>",
+    ]
+    if tx is None:
+        lines.append("")
+        lines.append("Không có giao dịch nào trong 7 ngày qua.")
+    else:
+        amt = _tx_amount(tx)
+        is_in = str(tx.get("type", "")).upper() == "IN"
+        sign = "+" if is_in else "-"
+        kind = "Tiền vào" if is_in else "Tiền ra"
+        desc = str(tx.get("description") or "")
+        tx_bal = tx.get("balance")
+        tx_bal_str = _fmt_vnd(tx_bal) if tx_bal is not None else "Không rõ"
+        lines += [
+            "",
+            "🔍 <b>GIAO DỊCH MỚI NHẤT</b>",
+            f"💵 Số tiền: <b>{sign}{_fmt_vnd(amt)}</b>",
+            f"📥 Loại: <b>{kind}</b>",
+            f"📝 Nội dung: <code>{html.escape(desc)}</code>",
+            f"🕐 Thời gian: <code>{_tx_time_str(tx)}</code>",
+            f"🆔 Mã GD: <code>{html.escape(str(tx.get('transactionID') or ''))}</code>",
+            f"💰 Số dư sau GD: <b>{tx_bal_str}</b>",
+        ]
+    await message.reply(bq("\n".join(lines)))
