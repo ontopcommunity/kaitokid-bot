@@ -105,17 +105,27 @@ def extract_urls(reply_markup):
 
 async def alpha_to_int(user_id_alphabet: str) -> int:
     alphabet = list(ascii_lowercase)[:10]
+    # 'k' marks a negative id (channels): positive ids only ever encode
+    # to a-j, so this stays backward compatible with stored karma keys.
+    negative = user_id_alphabet.startswith("k")
+    if negative:
+        user_id_alphabet = user_id_alphabet[1:]
     user_id = ""
     for i in user_id_alphabet:
         index = alphabet.index(i)
         user_id += str(index)
-    return int(user_id)
+    value = int(user_id)
+    return -value if negative else value
 
 
 async def int_to_alpha(user_id: int) -> str:
     alphabet = list(ascii_lowercase)[:10]
-    user_id = str(user_id)
-    return "".join(alphabet[int(i)] for i in user_id)
+    # Negative ids (channels) used to crash here: str(-123) contains '-'
+    # and int('-') raises ValueError. Encode the sign as a 'k' prefix.
+    negative = user_id < 0
+    user_id = str(abs(user_id))
+    encoded = "".join(alphabet[int(i)] for i in user_id)
+    return ("k" + encoded) if negative else encoded
 
 
 async def extract_userid(message, text: str):
