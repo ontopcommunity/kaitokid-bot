@@ -10,11 +10,16 @@ Lệnh:
   tạo mã QR + thông tin CK (ngân hàng, STK, CTK, nội dung) dạng trích
   dẫn, kèm nút "Hủy GD". Check giao dịch tự động 5 phút (3.5s/lần);
   hết 5 phút không có GD mới vẫn giữ nguyên mã QR; bấm Hủy GD thì xóa.
-- /checkgd <nội dung> — CHỈ CHỦ BOT (SUDO): lấy giao dịch mới nhất
-  khớp nội dung từ lịch sử bank.
+- /checkgd [nội dung] — CHỈ CHỦ BOT (SUDO): lấy giao dịch MỚI NHẤT
+  (không nội dung: GD mới nhất bất kể vào/ra; có nội dung: GD mới
+  nhất khớp nội dung). Chỉ hiện đúng 5 thứ: số tiền, vào hay ra,
+  nội dung, thời gian, mã giao dịch — dạng trích dẫn.
 - /sodumb — CHỈ CHỦ BOT (SUDO), KHÔNG có trong menu/help (chỉ chủ
   bot biết): đọc số dư MB + giao dịch mới nhất từ API bank, hiện đầy
   đủ thông tin dạng trích dẫn.
+
+Các lệnh phải chờ API bank (/checkgd, /sodumb) gửi tin chờ trước,
+có kết quả thì sửa tin chờ thành kết quả.
 
 API bank đọc từ env DONATE_BANK_API_URL (đặt trên Render, KHÔNG ghi
 token vào repo vì repo này public). QR VietQR tự vẽ bằng qrcode,
@@ -278,6 +283,67 @@ def _tx_time_str(t) -> str:
     return dt.astimezone(_VN).strftime("%d/%m/%Y %H:%M:%S")
 
 
+def _find_newest_match_any(txs, content: str):
+    """GD mới nhất (IN hoặc OUT) khớp nội dung. Chỉ để xem (/checkgd),
+    KHÔNG đánh dấu claimed để không chặn poller donate/taogd."""
+    if not txs:
+        return None
+    needle = content.upper()
+    best = None
+    best_dt = None
+    for t in txs:
+        desc = str(t.get("description") or "").upper()
+        if needle not in desc:
+            continue
+        dt = _parse_tx_date(t.get("transactionDate"))
+        if best is None or (dt is not None and (best_dt is None or dt > best_dt)):
+            best = t
+            best_dt = dt
+    return best
+
+
+def _fmt_checkgd_tx(tx) -> str:
+    """/checkgd: CHỈ đúng 5 thứ — số tiền, vào hay ra, nội dung,
+    thời gian, mã giao dịch. Không thêm gì khác."""
+    amt = _tx_amount(tx)
+    is_in = str(tx.get("type", "")).upper() == "IN"
+    sign = "+" if is_in else "-"
+    kind = "Tiền vào" if is_in else "Tiền ra"
+    icon = "📥" if is_in else "📤"
+    desc = str(tx.get("description") or "")
+    return (
+        "<blockquote expandable>🔍 <b>GIAO DỊCH MỚI NHẤT</b>\n"
+        f"💵 Số tiền: <b>{sign}{_fmt_vnd(amt)}</b>\n"
+        f"{icon} Loại: <b>{kind}</b>\n"
+        f"📝 Nội dung: <code>{html.escape(desc)}</code>\n"
+        f"🕐 Thời gian: <code>{_tx_time_str(tx)}</code>\n"
+        f"🆔 Mã GD: <code>{html.escape(str(tx.get('transactionID') or ''))}</code></blockquote>"
+    )
+
+
+# ------------------------------------------------------------------ tin chờ bank
+async def _bank_wait(message: Message):
+    """Phản hồi chờ đợi cho lệnh liên quan MB Bank: gửi tin chờ ngay,
+    trả về tin chờ để sửa thành kết quả khi API bank trả về."""
+    try:
+        return await message.reply(
+            bq("⏳ Đang lấy dữ liệu MB Bank, chờ chút nhé...")
+        )
+    except Exception:
+        return None
+
+
+async def _bank_done(wait, message: Message, text: str):
+    """Sửa tin chờ thành kết quả; sửa lỗi thì gửi tin mới."""
+    if wait is not None:
+        try:
+            await wait.edit_text(text)
+            return
+        except Exception:
+            pass
+    await message.reply(text)
+
+
 # ------------------------------------------------------------------ poller
 async def _poll_tx(chat_id: int, content: str, since, kind: str, sid: str,
                    donor_mention: str = ""):
@@ -434,38 +500,37 @@ async def taogd_cancel_cb(client, query: CallbackQuery):
 @app.on_message(filters.command(["checkgd"], COMMAND_HANDLER) & filters.user(SUDO))
 @new_task
 async def checkgd_cmd(client, message: Message):
+    """CHỈ CHỦ BOT: giao dịch mới nhất (vào/ra đều được), chỉ hiện
+    số tiền + vào/ra + nội dung + thời gian + mã GD. Có kèm nội dung
+    thì lấy GD mới nhất khớp nội dung đó."""
     if not BANK_API_URL:
         return await message.reply(
             "<blockquote>❌ Chưa cấu hình API bank (DONATE_BANK_API_URL).</blockquote>"
         )
     parts = (message.text or "").split(None, 1)
-    if len(parts) < 2 or not parts[1].strip():
-        return await message.reply(
-            "<blockquote>❌ Dùng: <code>/checkgd {nội dung cần check}</code>\n"
-            "Ví dụ: <code>/checkgd donate kaitokid</code></blockquote>"
-        )
-    content = parts[1].strip()
+    content = parts[1].strip() if len(parts) > 1 else ""
+    wait = await _bank_wait(message)
     txs = await _fetch_bank_txs(rows=50, days=7)
     if txs is None:
-        return await message.reply(
-            "<blockquote>❌ Không đọc được lịch sử bank (API lỗi hoặc chưa cấu hình). Thử lại sau nhé.</blockquote>"
+        return await _bank_done(
+            wait, message,
+            "<blockquote>❌ Không đọc được lịch sử bank (API lỗi hoặc chưa cấu hình). Thử lại sau nhé.</blockquote>",
         )
-    tx = _find_newest_match(txs, content, since=None)
+    tx = _find_newest_match_any(txs, content) if content else _newest_tx(txs)
     if not tx:
-        return await message.reply(
-            "<blockquote expandable>🔍 <b>KHÔNG TÌM THẤY GIAO DỊCH</b>\n"
-            f"Không có giao dịch nào khớp nội dung <code>{html.escape(content)}</code> "
-            "trong lịch sử 7 ngày qua.</blockquote>"
-        )
-    amt = _tx_amount(tx)
-    desc = str(tx.get("description") or "")
-    await message.reply(
-        "<blockquote expandable>🔍 <b>GIAO DỊCH MỚI NHẤT</b>\n"
-        f"💵 Số tiền: <b>{_fmt_vnd(amt)}</b>\n"
-        f"📝 Nội dung: <code>{html.escape(desc)}</code>\n"
-        f"🕐 Thời gian: <code>{_tx_time_str(tx)}</code>\n"
-        f"🆔 Mã GD: <code>{html.escape(str(tx.get('transactionID') or ''))}</code></blockquote>"
-    )
+        if content:
+            text = (
+                "<blockquote expandable>🔍 <b>KHÔNG TÌM THẤY GIAO DỊCH</b>\n"
+                f"Không có giao dịch nào khớp nội dung <code>{html.escape(content)}</code> "
+                "trong lịch sử 7 ngày qua.</blockquote>"
+            )
+        else:
+            text = (
+                "<blockquote expandable>🔍 <b>KHÔNG CÓ GIAO DỊCH</b>\n"
+                "Không có giao dịch nào trong lịch sử 7 ngày qua.</blockquote>"
+            )
+        return await _bank_done(wait, message, text)
+    await _bank_done(wait, message, _fmt_checkgd_tx(tx))
 
 
 # ------------------------------------------------------------------ /sodumb
@@ -477,10 +542,12 @@ async def sodumb_cmd(client, message: Message):
         return await message.reply(
             "<blockquote>❌ Chưa cấu hình API bank (DONATE_BANK_API_URL).</blockquote>"
         )
+    wait = await _bank_wait(message)
     d = await _fetch_bank_summary(rows=10, days=7)
     if d is None:
-        return await message.reply(
-            bq("❌ Không đọc được số dư bank (API lỗi hoặc chưa cấu hình). Thử lại sau nhé.")
+        return await _bank_done(
+            wait, message,
+            bq("❌ Không đọc được số dư bank (API lỗi hoặc chưa cấu hình). Thử lại sau nhé."),
         )
     bal = d.get("balance", d.get("so_du"))
     bal_str = _fmt_vnd(bal) if bal is not None else "Không rõ"
@@ -514,4 +581,4 @@ async def sodumb_cmd(client, message: Message):
             f"🆔 Mã GD: <code>{html.escape(str(tx.get('transactionID') or ''))}</code>",
             f"💰 Số dư sau GD: <b>{tx_bal_str}</b>",
         ]
-    await message.reply(bq("\n".join(lines)))
+    await _bank_done(wait, message, bq("\n".join(lines)))
