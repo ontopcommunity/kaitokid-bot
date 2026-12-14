@@ -8,7 +8,7 @@ health/keep-alive endpoint; it does not serve bot traffic.
 
 Self-ping: Render free services sleep after 15 minutes without HTTP
 traffic, so this module also runs a background thread that GETs the
-service's own public URL every 5 minutes. That keeps the service awake
+service's own public URL every 1 minute. That keeps the service awake
 without any external pinger.
 
 Started from kaitokid/__main__.py before the bot starts.
@@ -23,7 +23,7 @@ from logging import getLogger
 
 LOGGER = getLogger("KaitoKid")
 
-SELF_PING_INTERVAL = 300  # seconds (5 minutes; Render sleeps after 15)
+SELF_PING_INTERVAL = 60  # seconds (1 minute; Render sleeps after 15)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -43,11 +43,11 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def _self_ping_loop(url: str):
-    """GET the service's own public URL every 5 minutes (daemon thread).
+    """GET the service's own public URL every 1 minute (daemon thread).
 
     The request goes out to Render's router and back in, which counts as
     HTTP traffic and keeps the free service awake. Render sleeps after 15
-    minutes without traffic, so a 5-minute interval survives two missed
+    minutes without traffic, so a 1-minute interval survives many missed
     pings. A failed ping is retried once after 60s and logged at warning
     so a dying keep-alive is visible in the logs instead of silent.
     """
