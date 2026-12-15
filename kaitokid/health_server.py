@@ -28,10 +28,13 @@ SELF_PING_INTERVAL = 60  # seconds (1 minute; Render sleeps after 15)
 
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802 - http.server naming
-        self.send_response(200)
-        self.send_header("Content-Type", "text/plain")
-        self.end_headers()
-        self.wfile.write(b"KaitoKid OK")
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            self.wfile.write(b"KaitoKid OK")
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # client ngắt sớm: không spam traceback vào log
 
     def do_HEAD(self):  # noqa: N802 - http.server naming
         self.send_response(200)
@@ -72,6 +75,7 @@ def start_health_server():
     """Start the health server in a daemon thread. No-op if PORT unset."""
     port = int(os.environ.get("PORT", "10000"))
     server = ThreadingHTTPServer(("0.0.0.0", port), _Handler)
+    server.handle_error = lambda *a: None  # nuốt BrokenPipe/Reset của health check
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     LOGGER.info("[INFO]: Health server listening on 0.0.0.0:%s", port)

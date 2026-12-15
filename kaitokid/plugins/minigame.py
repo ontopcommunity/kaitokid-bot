@@ -100,6 +100,30 @@ TX_AMOUNTS = [5000, 50000, 500000]
 BC_CHIPS = [5000, 50000, 500000]
 OWNER_BAL = 10**15  # Số dư chủ bot (hiển thị 'Vô hạn')
 
+# Chống spam/lag: giới hạn tần suất lệnh + callback game theo người chơi,
+# khóa xử lý để bấm nút liên tục không tạo nhiều ván/tin nhắn chồng nhau.
+_RATE = {}
+_BUSY = set()
+SESSION_TTL = 300
+
+
+def _rate_ok(key, cooldown=3.0):
+    now = time.time()
+    if now - _RATE.get(key, 0) < cooldown:
+        return False
+    _RATE[key] = now
+    if len(_RATE) > 5000:
+        _RATE.clear()
+    return True
+
+
+async def _safe_answer(query, text=None, show_alert=False):
+    try:
+        await _safe_answer(query, text, show_alert=show_alert)
+    except Exception:
+        pass  # QUERY_ID_INVALID khi bấm quá nhanh/hết hạn: bỏ qua, không spam log
+
+
 
 def _is_owner(uid: int) -> bool:
     return uid in SUDO
@@ -264,6 +288,10 @@ async def tx_cmd(client, message: Message):
     uid, name = get_sender(message)
     if uid is None:
         return
+    if message.from_user and message.from_user.is_bot:
+        return
+    if not _rate_ok(("tx", message.chat.id, uid), 3.0):
+        return
     args = message.text.split()[1:] if message.text else []
     bal, _ = await _ensure_playable(uid)
     if len(args) >= 2:
@@ -294,17 +322,29 @@ async def tx_callback(client, query: CallbackQuery):
     action = parts[1]
     uid = int(parts[-1])
     if not _owner_ok(query, uid):
-        await query.answer("Đây không phải ván của bạn!", show_alert=True)
+        await _safe_answer(query, "Đây không phải ván của bạn!", show_alert=True)
         return
     chat_id = query.message.chat.id
     key = (chat_id, uid)
+    busy_key = ("tx", chat_id, uid, query.message.id)
+    if busy_key in _BUSY:
+        await _safe_answer(query)
+        return
+    _BUSY.add(busy_key)
+    try:
+        await _tx_callback_inner(client, query, parts, action, uid, key)
+    finally:
+        _BUSY.discard(busy_key)
+
+
+async def _tx_callback_inner(client, query, parts, action, uid, key):
     if action == "x":
         await query.message.delete()
         TX_SESSIONS.pop(key, None)
         return
     if action == "c":
         choice = parts[2]
-        TX_SESSIONS[key] = {"choice": choice, "amount": None}
+        TX_SESSIONS[key] = {"choice": choice, "amount": None, "ts": time.time()}
         cname = "Tài" if choice == "tai" else "Xỉu"
         pname = await _resolve_name(client, uid)
         bal, _ = await _ensure_playable(uid)
@@ -325,8 +365,9 @@ async def tx_callback(client, query: CallbackQuery):
         return
     if action == "a":
         sess = TX_SESSIONS.get(key)
-        if not sess or not sess.get("choice"):
-            await query.answer("Chọn cửa Tài/Xỉu trước đã!", show_alert=True)
+        if not sess or not sess.get("choice") or time.time() - sess.get("ts", 0) > SESSION_TTL:
+            TX_SESSIONS.pop(key, None)
+            await _safe_answer(query, "Ván đã hết hạn, gõ /tx để chơi lại.", show_alert=True)
             return
         bal, _ = await _ensure_playable(uid)
         amount = bal if parts[2] == "all" else int(parts[2])
@@ -338,7 +379,7 @@ async def tx_callback(client, query: CallbackQuery):
     if action == "cu":
         sess = TX_SESSIONS.get(key)
         if not sess or not sess.get("choice"):
-            await query.answer("Chọn cửa Tài/Xỉu trước đã!", show_alert=True)
+            await _safe_answer(query, "Chọn cửa Tài/Xỉu trước đã!", show_alert=True)
             return
         PENDING_CUSTOM[key] = {"game": "tx"}
         await query.edit_message_text(
