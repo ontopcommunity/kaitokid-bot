@@ -8,6 +8,7 @@ Từ vựng nối từ lấy từ repo tuvungvn (assets/tuvung.txt, 70.446 từ
 nằm trong module TròChơi (fungame.py).
 """
 import asyncio
+import math
 import pathlib
 import random
 import re
@@ -737,152 +738,404 @@ def _nohu_from_value(value: int):
 
 
 
+from PIL import Image, ImageDraw, ImageFilter
+
+S = 2  # supersample ảnh casino
+W, H = 1600, 1000
+
+
 def _nohu_font(size):
-    """Font đậm cho ảnh kết quả: DejaVu của matplotlib (có sẵn trên Render)."""
+    """Font serif đậm cho ảnh casino: DejaVu của matplotlib (có sẵn trên Render)."""
     from PIL import ImageFont
     candidates = []
     try:
         import matplotlib
         candidates.append(
             pathlib.Path(matplotlib.__file__).parent
-            / "mpl-data" / "fonts" / "ttf" / "DejaVuSans-Bold.ttf"
+            / "mpl-data" / "fonts" / "ttf" / "DejaVuSerif-Bold.ttf"
         )
     except Exception:
         pass
     candidates += [
+        pathlib.Path("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"),
         pathlib.Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
-        pathlib.Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        pathlib.Path("/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"),
     ]
     for c in candidates:
         if c.exists():
-            return ImageFont.truetype(str(c), size)
+            return ImageFont.truetype(str(c), int(size * S))
     return ImageFont.load_default()
 
 
-def _draw_symbol(d, img, sym, cx, cy, box):
-    """Vẽ biểu tượng guồng bằng hình khối, không phụ thuộc font emoji."""
-    from PIL import Image, ImageDraw
-    r = box // 2
+def _lerp(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+def _vgrad(size, top, mid, bot):
+    w, h = size
+    img = Image.new("RGB", (1, h))
+    px = img.load()
+    for y in range(h):
+        t = y / max(1, h - 1)
+        px[0, y] = _lerp(top, mid, t * 2) if t < 0.5 else _lerp(mid, bot, (t - 0.5) * 2)
+    return img.resize((w, h))
+
+def _rounded_mask(size, radius):
+    m = Image.new("L", size, 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, size[0] - 1, size[1] - 1], radius=radius, fill=255)
+    return m
+
+def _paste_rounded(base, layer, xy, radius):
+    base.paste(layer, xy, _rounded_mask(layer.size, radius))
+
+def _gold_text(base, xy, text, fnt, anchor="mm", stroke=0):
+    # gradient-filled text via mask
+    d = ImageDraw.Draw(base)
+    bbox = d.textbbox((0, 0), text, font=fnt, stroke_width=stroke)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    mask = Image.new("L", (tw + stroke * 2 + 8, th + stroke * 2 + 8), 0)
+    md = ImageDraw.Draw(mask)
+    md.text((-bbox[0] + stroke + 4, -bbox[1] + stroke + 4), text, font=fnt,
+            fill=255, stroke_width=stroke, stroke_fill=255)
+    grad = _vgrad(mask.size, (255, 246, 190), (255, 196, 64), (184, 110, 8))
+    # anchor position
+    x, y = xy
+    if anchor == "mm":
+        x -= mask.size[0] // 2; y -= mask.size[1] // 2
+    base.paste(grad, (int(x), int(y)), mask)
+    return (int(x), int(y), mask.size)
+
+_BULB_GLOW = {}
+
+
+def _bulb(base, cx, cy, r, lit=True):
+    _ox, _oy = cx, cy
+    _pad = int(r * 4.2)
+    layer = Image.new("RGBA", (_pad * 2, _pad * 2), (0, 0, 0, 0))
+    cx, cy = _pad, _pad
+    key = (r, lit)
+    if key not in _BULB_GLOW:
+        glow = Image.new("RGBA", (r * 8, r * 8), (0, 0, 0, 0))
+        gd = ImageDraw.Draw(glow)
+        for i in range(12, 0, -1):
+            rr = r * i / 3.2
+            a = int(10 + (12 - i) * 7) if lit else int(4 + (12 - i) * 2)
+            gd.ellipse([r*4-rr, r*4-rr, r*4+rr, r*4+rr], fill=(255, 190, 70, a))
+        _BULB_GLOW[key] = glow
+    layer.alpha_composite(_BULB_GLOW[key], (int(cx - r * 4), int(cy - r * 4)))
+    d = ImageDraw.Draw(layer, "RGBA")
+    core = (255, 236, 170) if lit else (214, 150, 70)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=core + (255,),
+              outline=(146, 90, 10, 255), width=max(2, r // 6))
+    d.ellipse([cx - r * 0.45, cy - r * 0.55, cx + r * 0.05, cy - r * 0.1],
+              fill=(255, 255, 245, 235))
+    base.alpha_composite(layer, (int(_ox - _pad), int(_oy - _pad)))
+
+def _chip(base, cx, cy, r, color):
+    _ox, _oy = cx, cy
+    _pad = int(r * 1.45)
+    layer = Image.new("RGBA", (_pad * 2, _pad * 2), (0, 0, 0, 0))
+    cx, cy = _pad, _pad
+    d = ImageDraw.Draw(layer, "RGBA")
+    d.ellipse([cx - r, cy - r + r // 5, cx + r, cy + r + r // 5], fill=(0, 0, 0, 120))
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color + (255,),
+              outline=(255, 240, 210, 255), width=int(3 * S))
+    # edge notches
+    for k in range(8):
+        a = k * math.pi / 4 + 0.39
+        x1, y1 = cx + math.cos(a) * r * 0.80, cy + math.sin(a) * r * 0.80
+        x2, y2 = cx + math.cos(a) * r * 0.99, cy + math.sin(a) * r * 0.99
+        d.line([x1, y1, x2, y2], fill=(255, 246, 225, 255), width=int(r * 0.20))
+    d.ellipse([cx - r * 0.62, cy - r * 0.62, cx + r * 0.62, cy + r * 0.62],
+              outline=(255, 226, 150, 255), width=int(3 * S))
+    d.ellipse([cx - r * 0.62, cy - r * 0.62, cx + r * 0.62, cy + r * 0.62],
+              fill=tuple(min(255, c + 28) for c in color) + (255,))
+    d.ellipse([cx - r * 0.62, cy - r * 0.62, cx + r * 0.62, cy + r * 0.62],
+              outline=(255, 226, 150, 255), width=int(3 * S))
+    # star center
+    pts = []
+    for k in range(10):
+        a = -math.pi / 2 + k * math.pi / 5
+        rr = r * 0.40 if k % 2 == 0 else r * 0.17
+        pts.append((cx + math.cos(a) * rr, cy + math.sin(a) * rr))
+    d.polygon(pts, fill=(255, 232, 160, 255))
+    base.alpha_composite(layer, (int(_ox - _pad), int(_oy - _pad)))
+
+def _coin(base, cx, cy, r):
+    _ox, _oy = cx, cy
+    _pad = int(r * 1.45)
+    layer = Image.new("RGBA", (_pad * 2, _pad * 2), (0, 0, 0, 0))
+    cx, cy = _pad, _pad
+    d = ImageDraw.Draw(layer, "RGBA")
+    d.ellipse([cx - r, cy - r + r // 6, cx + r, cy + r + r // 6], fill=(0, 0, 0, 110))
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(250, 196, 52, 255),
+              outline=(160, 100, 6, 255), width=int(3 * S))
+    d.ellipse([cx - r * 0.78, cy - r * 0.78, cx + r * 0.78, cy + r * 0.78],
+              outline=(255, 240, 180, 255), width=int(3 * S))
+    d.text((cx, cy), "$", font=_nohu_font( r * 0.95 / S), fill=(168, 104, 4, 255), anchor="mm")
+    base.alpha_composite(layer, (int(_ox - _pad), int(_oy - _pad)))
+
+def _casino_symbol(base, sym, cx, cy, box):
+    d = ImageDraw.Draw(base, "RGBA")
+    r = box / 2
     if sym == "BAR":
-        d.rounded_rectangle([cx - int(r*1.18), cy - r // 2, cx + int(r*1.18), cy + r // 2],
-                            radius=18, fill=(18, 18, 28))
-        d.text((cx, cy), "BAR", font=_nohu_font(int(box * 0.44)),
-               fill=(255, 255, 255), anchor="mm")
+        w, h = r * 1.55, r * 0.78
+        # plaque shadow + body
+        d.rounded_rectangle([cx - w + 6*S, cy - h + 9*S, cx + w + 6*S, cy + h + 9*S],
+                            radius=int(20*S), fill=(0, 0, 0, 130))
+        plaque = _vgrad((int(w*2), int(h*2)), (52, 52, 66), (16, 16, 24), (4, 4, 10))
+        _paste_rounded(base, plaque, (int(cx - w), int(cy - h)), int(20*S))
+        d = ImageDraw.Draw(base, "RGBA")
+        d.rounded_rectangle([cx - w, cy - h, cx + w, cy + h], radius=int(20*S),
+                            outline=(255, 205, 80, 255), width=int(6*S))
+        d.rounded_rectangle([cx - w + 10*S, cy - h + 10*S, cx + w - 10*S, cy + h - 10*S],
+                            radius=int(14*S), outline=(255, 205, 80, 130), width=int(2*S))
+        _gold_text(base, (cx, cy + 2*S), "BAR", _nohu_font( box * 0.52 / S))
     elif sym == "7️⃣":
-        d.text((cx + 4, cy + 6), "7", font=_nohu_font(int(box * 1.25)),
-               fill=(120, 10, 20), anchor="mm")
-        d.text((cx, cy), "7", font=_nohu_font(int(box * 1.25)),
-               fill=(225, 30, 45), anchor="mm")
+        f = _nohu_font( box * 1.55 / S)
+        d.text((cx + 7*S, cy + 10*S), "7", font=f, fill=(90, 6, 14, 200), anchor="mm")
+        d.text((cx, cy), "7", font=f, fill=(204, 16, 32, 255), anchor="mm",
+               stroke_width=int(5*S), stroke_fill=(255, 205, 80, 255))
     elif sym == "🍋":
-        layer = Image.new("RGBA", (box * 2, box * 2), (0, 0, 0, 0))
-        ld = ImageDraw.Draw(layer)
-        ld.ellipse([box - r, box - int(r * 0.72), box + r, box + int(r * 0.72)],
-                   fill=(250, 205, 40), outline=(214, 160, 10), width=6)
-        ld.ellipse([box - r + 18, box - int(r * 0.5), box - 10, box - 6],
-                   fill=(255, 238, 150))
-        ld.ellipse([box + 6, box - int(r * 0.95), box + int(r * 0.85),
-                    box - int(r * 0.45)], fill=(46, 160, 67))
-        layer = layer.rotate(-24, resample=Image.BICUBIC, center=(box, box))
-        img.paste(layer, (cx - box, cy - box), layer)
-    else:  # 🍇
-        d.line([cx, cy - r, cx + 14, cy - r - 26], fill=(101, 67, 33), width=9)
-        d.ellipse([cx + 8, cy - r - 34, cx + r - 6, cy - r + 8],
-                  fill=(46, 160, 67))
-        rows = [(0, -int(r * 0.62), 3), (0, -int(r * 0.2), 4),
-                (0, int(r * 0.24), 3), (0, int(r * 0.66), 2),
-                (0, int(r * 1.02), 1)]
-        cr = int(r * 0.34)
-        for _, oy, n in rows:
+        layer = Image.new("RGBA", (int(box*2.6), int(box*2.6)), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer, "RGBA")
+        c = box * 1.3
+        # body with gradient
+        body = _vgrad((int(r*2.15), int(r*1.62)), (255, 240, 130), (252, 208, 40), (224, 158, 6))
+        m = Image.new("L", body.size, 0)
+        ImageDraw.Draw(m).ellipse([0, 0, body.size[0]-1, body.size[1]-1], fill=255)
+        layer.paste(body, (int(c - r*1.075), int(c - r*0.81)), m)
+        ld.ellipse([c - r*1.075, c - r*0.81, c + r*1.075, c + r*0.81],
+                   outline=(176, 118, 4, 255), width=int(5*S))
+        # tips
+        for sx in (-1, 1):
+            ld.ellipse([c + sx*r*1.02 - 16*S, c - 15*S, c + sx*r*1.02 + 16*S, c + 15*S],
+                       fill=(246, 196, 32, 255), outline=(176, 118, 4, 255), width=int(4*S))
+        # pores
+        rng = random.Random(3)
+        for _ in range(46):
+            a = rng.uniform(0, 6.28); rr = rng.uniform(0.15, 0.92)
+            x, y = c + math.cos(a) * r * 1.0 * rr, c + math.sin(a) * r * 0.74 * rr
+            ld.ellipse([x-3*S, y-3*S, x+3*S, y+3*S], fill=(214, 160, 10, 130))
+        # highlight
+        hl = Image.new("RGBA", layer.size, (0,0,0,0))
+        ImageDraw.Draw(hl).ellipse([c - r*0.78, c - r*0.66, c + r*0.05, c - r*0.08],
+                                   fill=(255, 252, 205, 165))
+        layer.alpha_composite(hl.filter(ImageFilter.GaussianBlur(9*S)))
+        # leaf
+        leaf = Image.new("RGBA", (int(r*1.05), int(r*0.62)), (0,0,0,0))
+        lfd = ImageDraw.Draw(leaf, "RGBA")
+        lfd.polygon([(4*S, r*0.50), (r*0.36, 4*S), (r*1.0, 5*S), (r*0.52, r*0.56)],
+                    fill=(34, 148, 62, 255))
+        lfd.line([8*S, r*0.48, r*0.98, 8*S], fill=(18, 96, 38, 255), width=int(4*S))
+        layer.alpha_composite(leaf, (int(c - r*0.05), int(c - r*1.18)))
+        layer = layer.rotate(22, resample=Image.BICUBIC, center=(c, c))
+        base.alpha_composite(layer, (int(cx - c), int(cy - c)))
+    else:  # grapes
+        # stem + leaf
+        d.line([cx, cy - r*0.92, cx + 20*S, cy - r*1.30], fill=(101, 67, 33, 255), width=int(11*S))
+        leaf = Image.new("RGBA", (int(r*1.15), int(r*0.68)), (0,0,0,0))
+        lfd = ImageDraw.Draw(leaf, "RGBA")
+        lfd.polygon([(6*S, r*0.56), (r*0.38, 4*S), (r*1.1, 6*S), (r*0.6, r*0.62)],
+                    fill=(34, 148, 62, 255))
+        lfd.line([10*S, r*0.54, r*1.08, 9*S], fill=(18, 96, 38, 255), width=int(4*S))
+        base.alpha_composite(leaf, (int(cx - r*0.12), int(cy - r*1.48)))
+        d = ImageDraw.Draw(base, "RGBA")
+        rows = [(-0.66, 3), (-0.24, 4), (0.20, 4), (0.62, 3), (1.00, 2), (1.32, 1)]
+        cr = r * 0.335
+        for oy, n in rows:
             for i in range(n):
-                ox = int((i - (n - 1) / 2) * cr * 1.72)
-                d.ellipse([cx + ox - cr, cy + oy - cr, cx + ox + cr, cy + oy + cr],
-                          fill=(124, 58, 190), outline=(84, 32, 140), width=4)
-                d.ellipse([cx + ox - cr // 2, cy + oy - cr // 2,
-                           cx + ox - cr // 6, cy + oy - cr // 6],
-                          fill=(205, 170, 245))
+                ox = (i - (n - 1) / 2) * cr * 1.78
+                x, y = cx + ox, cy + oy * r
+                berry = _vgrad((int(cr*2), int(cr*2)), (196, 130, 246), (124, 58, 190), (66, 24, 116))
+                m = Image.new("L", berry.size, 0)
+                ImageDraw.Draw(m).ellipse([0, 0, berry.size[0]-1, berry.size[1]-1], fill=255)
+                base.paste(berry, (int(x - cr), int(y - cr)), m)
+                d = ImageDraw.Draw(base, "RGBA")
+                d.ellipse([x - cr, y - cr, x + cr, y + cr],
+                          outline=(58, 20, 104, 255), width=int(3*S))
+                d.ellipse([x - cr*0.52, y - cr*0.58, x - cr*0.10, y - cr*0.16],
+                          fill=(238, 220, 255, 225))
+
+def _sparkle(base, cx, cy, r, color=(255, 226, 130)):
+    _ox, _oy = cx, cy
+    _pad = int(r * 1.2)
+    layer = Image.new("RGBA", (_pad * 2, _pad * 2), (0, 0, 0, 0))
+    cx, cy = _pad, _pad
+    d = ImageDraw.Draw(layer, "RGBA")
+    d.polygon([(cx, cy - r), (cx + r*0.20, cy - r*0.20), (cx + r, cy),
+               (cx + r*0.20, cy + r*0.20), (cx, cy + r), (cx - r*0.20, cy + r*0.20),
+               (cx - r, cy), (cx - r*0.20, cy - r*0.20)], fill=color + (255,))
+    base.alpha_composite(layer, (int(_ox - _pad), int(_oy - _pad)))
+
+
+def _nohu_base(jackpot):
+    w, h = W * S, H * S
+    # background: deep casino red-black radial
+    bg = Image.new("RGB", (w, h), (16, 3, 6))
+    px = bg.load()
+    cx0, cy0 = w / 2, h * 0.42
+    maxd = math.hypot(cx0, cy0)
+    small = Image.new("RGB", (400, 250))
+    sp = small.load()
+    for yy in range(250):
+        for xx in range(400):
+            dd = math.hypot(xx - 200, (yy - 105) * 1.25) / 250
+            t = min(1.0, dd)
+            sp[xx, yy] = _lerp((122, 14, 24), (10, 2, 5), t ** 0.8)
+    bg = small.resize((w, h), Image.BICUBIC).convert("RGBA")
+    d = ImageDraw.Draw(bg, "RGBA")
+    # sunburst rays
+    rays = Image.new("RGBA", (w // 4, h // 4), (0, 0, 0, 0))
+    rd = ImageDraw.Draw(rays)
+    for k in range(36):
+        a1 = k * math.pi / 18
+        a2 = a1 + math.pi / 36
+        R = w
+        rd.polygon([(cx0/4, cy0/4), ((cx0 + math.cos(a1)*R)/4, (cy0 + math.sin(a1)*R)/4),
+                    ((cx0 + math.cos(a2)*R)/4, (cy0 + math.sin(a2)*R)/4)],
+                   fill=(255, 190, 80, 16 if jackpot else 10))
+    bg.alpha_composite(rays.resize((w, h), Image.BICUBIC))
+    d = ImageDraw.Draw(bg, "RGBA")
+    # diamond pattern faint (tile nhỏ, ghép lặp)
+    tile = Image.new("RGBA", (220*S, 220*S), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tile)
+    for tx, ty in [(0, 0), (110*S, 0), (220*S, 0), (55*S, 110*S), (165*S, 110*S),
+                   (0, 220*S), (110*S, 220*S), (220*S, 220*S)]:
+        td.polygon([(tx, ty-16*S), (tx+16*S, ty), (tx, ty+16*S), (tx-16*S, ty)],
+                   outline=(255, 200, 90, 26), width=int(2*S))
+    for ty0 in range(0, h, 220*S):
+        for tx0 in range(0, w, 220*S):
+            bg.alpha_composite(tile, (tx0, ty0))
+    # outer gold frames
+    for inset, col, wd in [(26, (255, 205, 80), 7), (46, (150, 96, 14), 3), (58, (255, 220, 120), 2)]:
+        d.rounded_rectangle([inset*S, inset*S, w - inset*S, h - inset*S],
+                            radius=int(38*S), outline=col + (255,), width=int(wd*S))
+    # corner ornaments
+    for ccx, ccy in [(86, 86), (W-86, 86), (86, H-86), (W-86, H-86)]:
+        _sparkle(bg, ccx*S, ccy*S, 30*S)
+        d = ImageDraw.Draw(bg, "RGBA")
+        d.ellipse([ccx*S-7*S, ccy*S-7*S, ccx*S+7*S, ccy*S+7*S], fill=(160, 16, 28, 255))
+    # marquee bulbs around inner frame
+    pts = []
+    x1, y1, x2, y2 = 96, 96, W - 96, H - 96
+    step = 92
+    x = x1
+    while x <= x2:
+        pts.append((x, y1)); pts.append((x, y2)); x += step
+    y = y1 + step
+    while y < y2:
+        pts.append((x1, y)); pts.append((x2, y)); y += step
+    for i, (bx, by) in enumerate(pts):
+        _bulb(bg, bx*S, by*S, 13*S, lit=(jackpot or i % 2 == 0))
+    d = ImageDraw.Draw(bg, "RGBA")
+    # title plaque
+    pw, ph, pcy = 760, 196, 238
+    px0, py0 = (W - pw)//2, pcy - ph//2
+    d.rounded_rectangle([(px0+8)*S, (py0+14)*S, (px0+pw+8)*S, (py0+ph+14)*S],
+                        radius=int(52*S), fill=(0, 0, 0, 150))
+    plaque = _vgrad((pw*S, ph*S), (92, 8, 18), (52, 4, 12), (26, 2, 7))
+    _paste_rounded(bg, plaque, (px0*S, py0*S), int(52*S))
+    d = ImageDraw.Draw(bg, "RGBA")
+    d.rounded_rectangle([px0*S, py0*S, (px0+pw)*S, (py0+ph)*S], radius=int(52*S),
+                        outline=(255, 205, 80, 255), width=int(7*S))
+    d.rounded_rectangle([(px0+16)*S, (py0+16)*S, (px0+pw-16)*S, (py0+ph-16)*S],
+                        radius=int(40*S), outline=(255, 220, 130, 150), width=int(2*S))
+    # title shadow + gold letters
+    tf = _nohu_font( 132)
+    _gold_text(bg, (W//2*S, pcy*S), "NỔ HŨ", tf, stroke=int(2*S))
+    d = ImageDraw.Draw(bg, "RGBA")
+    for sx in (px0 + 78, px0 + pw - 78):
+        _sparkle(bg, sx*S, pcy*S, 34*S)
+    d = ImageDraw.Draw(bg, "RGBA")
+    # slot cabinet
+    cw, ch, ctop = 1180, 430, 392
+    cx1 = (W - cw)//2
+    d.rounded_rectangle([(cx1+10)*S, (ctop+16)*S, (cx1+cw+10)*S, (ctop+ch+16)*S],
+                        radius=int(46*S), fill=(0, 0, 0, 165))
+    cab = _vgrad((cw*S, ch*S), (66, 66, 80), (26, 26, 36), (10, 10, 16))
+    _paste_rounded(bg, cab, (cx1*S, ctop*S), int(46*S))
+    d = ImageDraw.Draw(bg, "RGBA")
+    d.rounded_rectangle([cx1*S, ctop*S, (cx1+cw)*S, (ctop+ch)*S], radius=int(46*S),
+                        outline=(255, 205, 80, 255), width=int(7*S))
+    # reel windows
+    rw, rh, gap = 348, 344, 26
+    rx0 = (W - (rw*3 + gap*2))//2
+    ry = ctop + (ch - rh)//2
+    for i in range(3):
+            x = rx0 + i * (rw + gap)
+            # gold bezel
+            d.rounded_rectangle([(x-7)*S, (ry-7)*S, (x+rw+7)*S, (ry+rh+7)*S],
+                                radius=int(34*S), fill=(196, 138, 30, 255))
+            # cylindrical reel shading: bright center, dark top/bottom
+            col_img = Image.new("RGB", (1, rh*S))
+            cp = col_img.load()
+            for yy in range(rh*S):
+                t = yy / (rh*S)
+                shade = math.sin(t * math.pi) ** 0.65
+                cp[0, yy] = _lerp((168, 156, 138), (255, 252, 242), shade)
+            reel = col_img.resize((rw*S, rh*S))
+            _paste_rounded(bg, reel, (x*S, ry*S), int(28*S))
+            d = ImageDraw.Draw(bg, "RGBA")
+    rw, rh, gap = 348, 344, 26
+    rx0 = (W - (rw*3 + gap*2))//2
+    ry = 392 + (430 - rh)//2
+    # payline markers
+    for mx in (rx0 - 46, rx0 + rw*3 + gap*2 + 46):
+        d.polygon([(mx*S, (ry+rh//2)*S), ((mx + (26 if mx < W//2 else -26))*S, (ry+rh//2-20)*S),
+                   ((mx + (26 if mx < W//2 else -26))*S, (ry+rh//2+20)*S)],
+                  fill=(230, 30, 44, 255), outline=(255, 205, 80, 255))
+    # chips + coins bottom corners
+    _chip(bg, 238*S, 884*S, 62*S, (196, 24, 40))
+    _chip(bg, 352*S, 902*S, 50*S, (22, 128, 66))
+    _chip(bg, (W-238)*S, 884*S, 62*S, (26, 26, 34))
+    _chip(bg, (W-352)*S, 902*S, 50*S, (196, 24, 40))
+    for (ccx, ccy, rr) in [(470, 902, 40), (540, 922, 32), (W-470, 902, 40), (W-540, 922, 32),
+                           (W//2 - 52, 912, 36), (W//2 + 52, 912, 36), (W//2, 888, 42)]:
+        _coin(bg, ccx*S, ccy*S, rr*S)
+    if jackpot:
+        for sx, sy, rr in [(210, 420, 44), (1390, 420, 44), (800, 356, 38),
+                           (300, 760, 34), (1300, 760, 34)]:
+            _sparkle(bg, sx*S, sy*S, rr*S)
+    return bg
+
+
+
+_NOHU_BASE_CACHE = {}
 
 
 def _nohu_image(reels):
-    """Ảnh kết quả phong cách KaitoKid: đêm, trăng, mũ chóp trắng.
+    """Ảnh kết quả phong cách casino: nền đỏ/đen, khung vàng đèn marquee,
+    máy slot 3 ô guồng kính, chip/xu trang trí.
     Trong ảnh CHỈ có tên game + 3 biểu tượng kết quả."""
     import io
     from PIL import Image, ImageDraw
-    W, H = 1200, 800
-    img = Image.new("RGB", (W, H), (11, 14, 42))
-    d = ImageDraw.Draw(img, "RGBA")
-    # bầu trời đêm xanh tím theo dải
-    for i in range(16):
-        t = i / 15
-        col = (int(11 + 34 * t), int(14 + 16 * t), int(42 + 58 * t))
-        d.rectangle([0, H * i // 16, W, H * (i + 1) // 16], fill=col)
-    # sao (cố định theo kết quả)
-    rng = random.Random("".join(reels))
-    for _ in range(130):
-        x, y = rng.randrange(W), rng.randrange(int(H * 0.72))
-        rr = rng.choice([1, 1, 2, 2, 3])
-        d.ellipse([x - rr, y - rr, x + rr, y + rr], fill=(255, 255, 235, 220))
-    # trăng lớn góc phải + quầng sáng
-    mx, my, mr = 1010, 150, 105
-    for rr, a in [(mr + 52, 36), (mr + 30, 52), (mr + 14, 76)]:
-        d.ellipse([mx - rr, my - rr, mx + rr, my + rr], fill=(250, 240, 200, a))
-    d.ellipse([mx - mr, my - mr, mx + mr, my + mr], fill=(252, 244, 205))
-    for ox, oy, rr in [(-38, -22, 17), (28, 34, 13), (44, -40, 10), (-8, 52, 9)]:
-        d.ellipse([mx + ox - rr, my + oy - rr, mx + ox + rr, my + oy + rr],
-                  fill=(238, 226, 182))
-    # mũ chóp trắng nghiêng bên trái tiêu đề (KaitoKid)
-    hat = Image.new("RGBA", (340, 300), (0, 0, 0, 0))
-    hd = ImageDraw.Draw(hat)
-    hd.polygon([(105, 235), (125, 45), (235, 45), (255, 235)], fill=(250, 250, 252))
-    hd.rectangle([118, 185, 242, 228], fill=(38, 92, 200))
-    hd.ellipse([28, 218, 332, 268], fill=(250, 250, 252))
-    hd.ellipse([28, 218, 332, 268], outline=(190, 196, 215), width=4)
-    hat = hat.rotate(14, resample=Image.BICUBIC)
-    img.paste(hat, (36, 26), hat)
-    d = ImageDraw.Draw(img, "RGBA")
-    # tiêu đề tên game
-    title_font = _nohu_font(118)
-    d.text((W // 2 + 5, 158), "NỔ HŨ", font=title_font,
-           fill=(90, 40, 130), anchor="mm")
-    d.text((W // 2, 152), "NỔ HŨ", font=title_font,
-           fill=(255, 205, 60), anchor="mm", stroke_width=3,
-           stroke_fill=(120, 70, 0))
-    # 3 ô guồng
     jackpot = reels == ["7️⃣", "7️⃣", "7️⃣"]
-    card_w, card_h, gap, top = 300, 320, 44, 300
-    x0 = (W - (card_w * 3 + gap * 2)) // 2
+    if jackpot not in _NOHU_BASE_CACHE:
+        _NOHU_BASE_CACHE[jackpot] = _nohu_base(jackpot)
+    bg = _NOHU_BASE_CACHE[jackpot].copy()
+    rw, rh, gap = 348, 344, 26
+    rx0 = (W - (rw*3 + gap*2))//2
+    ry = 392 + (430 - rh)//2
     for i, sym in enumerate(reels):
-        x = x0 + i * (card_w + gap)
-        d.rounded_rectangle([x + 8, top + 12, x + card_w + 8, top + card_h + 12],
-                            radius=42, fill=(0, 0, 0, 110))
-        d.rounded_rectangle([x, top, x + card_w, top + card_h], radius=42,
-                            fill=(252, 250, 244),
-                            outline=(255, 190, 40) if jackpot else (120, 130, 200),
-                            width=10 if jackpot else 6)
-        d.rounded_rectangle([x + 18, top + 18, x + card_w - 18, top + 92],
-                            radius=30, fill=(255, 255, 255, 90))
-        _draw_symbol(d, img, sym, x + card_w // 2, top + card_h // 2, 190)
-        d = ImageDraw.Draw(img, "RGBA")
-    # tia lấp lánh khi nổ hũ
-    if jackpot:
-        for sx, sy in [(150, 300), (1050, 330), (600, 262), (210, 640), (990, 640)]:
-            d.polygon([(sx, sy - 30), (sx + 8, sy - 8), (sx + 30, sy),
-                       (sx + 8, sy + 8), (sx, sy + 30), (sx - 8, sy + 8),
-                       (sx - 30, sy), (sx - 8, sy - 8)], fill=(255, 220, 90))
-    # mái nhà thành phố dưới đáy
-    rng2 = random.Random(7)
-    x = -10
-    while x < W:
-        bw = rng2.randrange(70, 150)
-        bh = rng2.randrange(46, 118)
-        d.rectangle([x, H - bh, x + bw, H], fill=(7, 8, 24))
-        for _ in range(bw // 22):
-            wx = x + rng2.randrange(8, max(9, bw - 14))
-            wy = H - bh + rng2.randrange(10, max(11, bh - 14))
-            d.rectangle([wx, wy, wx + 7, wy + 10], fill=(255, 214, 110, 230))
-        x += bw + rng2.randrange(2, 14)
+        x = rx0 + i * (rw + gap)
+        _casino_symbol(bg, sym, (x + rw//2)*S, (ry + rh//2)*S, int(198*S))
+        d = ImageDraw.Draw(bg, "RGBA")
+        # glass gloss diagonal
+        gloss = Image.new("RGBA", (rw*S, rh*S), (0, 0, 0, 0))
+        gd = ImageDraw.Draw(gloss)
+        gd.polygon([(0, rh*S*0.52), (rw*S*0.62, 0), (rw*S, 0), (rw*S*0.30, rh*S)],
+                   fill=(255, 255, 255, 34))
+        gd.polygon([(0, rh*S*0.78), (rw*S*0.40, 0), (rw*S*0.58, 0), (rw*S*0.12, rh*S)],
+                   fill=(255, 255, 255, 26))
+        region = bg.crop((x*S, ry*S, (x+rw)*S, (ry+rh)*S))
+        region.alpha_composite(gloss)
+        bg.paste(region, (x*S, ry*S), _rounded_mask((rw*S, rh*S), int(28*S)))
+        d = ImageDraw.Draw(bg, "RGBA")
+        d.rounded_rectangle([x*S, ry*S, (x+rw)*S, (ry+rh)*S], radius=int(28*S),
+                            outline=(120, 84, 16, 255), width=int(3*S))
     buf = io.BytesIO()
     buf.name = "nohu.png"
-    img.save(buf, "PNG")
+    bg.convert("RGB").resize((W, H), Image.LANCZOS).save(buf, "PNG")
     buf.seek(0)
     return buf
 
