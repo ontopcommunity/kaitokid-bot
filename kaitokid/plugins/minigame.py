@@ -1,6 +1,6 @@
-"""Mini game KaitoKid: tài xỉu, bầu cua, nối từ, vòng xoay may mắn.
+"""Mini game KaitoKid: tài xỉu, bầu cua, nối từ, nổ hũ.
 
-Lệnh: /tx, /bc, /noitu, /lucky, /trochoi (menu), /bxh, /gift, /sodu.
+Lệnh: /tx, /bc, /noitu, /nohu, /trochoi (menu), /bxh, /add, /sodu.
 Số dư lưu ở kk_game_balance (database/game_db.py); người chơi mới
 được cấp 500.000, hết tiền thì chơi lại được cấp 500.000.
 Từ vựng nối từ lấy từ repo tuvungvn (assets/tuvung.txt, 70.446 từ
@@ -713,145 +713,192 @@ async def _noitu_play(client, message: Message, uid: int, raw: str):
     return True
 
 
-# ---------------------------------------------------------------- vòng xoay
-LUCKY_SLOTS = [
-    ("x100", 1, "💎 x100 SỐ DƯ"),
-    ("x10", 3, "🌟 x10 SỐ DƯ"),
-    ("x5", 6, "✨ x5 SỐ DƯ"),
-    ("x2", 15, "🎈 x2 SỐ DƯ"),
-    ("bonus", 5, "🎁 THƯỞNG 1TR – 1TỶ"),
-    ("lose50", 10, "📉 MẤT 50% SỐ DƯ"),
-    ("lose20", 15, "📉 MẤT 20% SỐ DƯ"),
-    ("lose10", 20, "📉 MẤT 10% SỐ DƯ"),
-    ("loseall", 2, "💥 MẤT SẠCH"),
-    ("nothing", 23, "😶 KHÔNG CÓ GÌ"),
+# ---------------------------------------------------------------- nổ hũ
+# Guồng quay: (biểu tượng, trọng số, hệ số trả khi ra 3 con giống nhau).
+# 2 con giống nhau hoàn cược (x1). 7️⃣7️⃣7️⃣ là NỔ HŨ x1000.
+NOHU_SYMBOLS = [
+    ("🍒", 30, 3),
+    ("🍋", 25, 5),
+    ("🍇", 20, 10),
+    ("🔔", 12, 25),
+    ("⭐", 7, 50),
+    ("💎", 4, 200),
+    ("7️⃣", 2, 1000),
 ]
+NOHU_AMOUNTS = [5000, 50000, 500000]
 
 
-def _roll_lucky():
-    total = sum(w for _, w, _ in LUCKY_SLOTS)
-    r = random.randint(1, total)
-    acc = 0
-    for key, w, label in LUCKY_SLOTS:
-        acc += w
-        if r <= acc:
-            return key, label
-    return "nothing", "😶 KHÔNG CÓ GÌ"
+def _spin_nohu():
+    """Quay 3 guồng, trả về (danh sách biểu tượng, hệ số trả, nhãn kết quả)."""
+    pool = [sym for sym, w, _ in NOHU_SYMBOLS for _ in range(w)]
+    reels = [random.choice(pool) for _ in range(3)]
+    mult_map = {sym: m for sym, _, m in NOHU_SYMBOLS}
+    if reels[0] == reels[1] == reels[2]:
+        mult = mult_map[reels[0]]
+        if reels[0] == "7️⃣":
+            label = "💥💥💥 NỔ HŨ!!! 💥💥💥"
+        elif mult >= 50:
+            label = "🎉 THẮNG LỚN!"
+        else:
+            label = "🎉 THẮNG!"
+        return reels, mult, label
+    if reels[0] == reels[1] or reels[1] == reels[2] or reels[0] == reels[2]:
+        return reels, 1, "😐 Hai con giống nhau — hoàn cược."
+    return reels, 0, "💸 Không trúng — mất cược."
 
 
-def _roll_bonus():
-    r = random.random()
-    if r < 0.70:
-        return random.randint(1000000, 10000000)
-    if r < 0.90:
-        return random.randint(10000000, 100000000)
-    if r < 0.98:
-        return random.randint(100000000, 500000000)
-    return random.randint(500000000, 1000000000)
-
-
-def _lucky_kb(uid: int, spinning: bool = False):
-    if spinning:
-        return None
+def _nohu_kb(uid: int):
+    row = [
+        InlineKeyboardButton(f"🎰 {_fmt(a)}", callback_data=f"nohu:spin:{a}:{uid}")
+        for a in NOHU_AMOUNTS
+    ]
+    row.append(InlineKeyboardButton("🎰 ALL", callback_data=f"nohu:spin:all:{uid}"))
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("🎡 Quay", callback_data=f"lucky:spin:{uid}")],
-        [InlineKeyboardButton("❌ Thoát", callback_data=f"lucky:x:{uid}")],
+        row,
+        [InlineKeyboardButton("❌ Thoát", callback_data=f"nohu:x:{uid}")],
     ])
 
 
-def _lucky_menu_text(uid: int, balance: int, name: str = "") -> str:
-    lines = [
-        "<blockquote expandable>🎡 <b>VÒNG XOAY MAY MẮN</b>",
-    ]
-    if name:
-        lines.append(f"👤 Người chơi: <b>{name}</b>")
-    lines += [
-        f"💰 Số dư: <b>{_fmt_bal(uid, balance)}</b>",
-    ]
-    lines.append("</blockquote>")
-    return "\n".join(lines)
-
-
-@app.on_message(filters.command(["lucky"], COMMAND_HANDLER))
-@new_task
-async def lucky_cmd(client, message: Message):
-    uid, name = get_sender(message)
-    if uid is None:
-        return
-    bal, _ = await _ensure_playable(uid)
-    await message.reply_text(
-        bq(_lucky_menu_text(uid, bal, name)), reply_markup=_lucky_kb(uid), quote=True
+def _nohu_menu_text(uid: int, balance: int, name: str = "") -> str:
+    who = f"👤 Người chơi: <b>{name}</b>\n" if name else ""
+    return (
+        "<blockquote expandable>🎰 <b>NỔ HŨ</b>\n"
+        f"{who}"
+        f"💰 Số dư: <b>{_fmt_bal(uid, balance)}</b>\n"
+        "Cược bằng lệnh <code>/nohu số_tiền</code> "
+        "(vd: <code>/nohu 50k</code>, <code>/nohu all</code> cược hết số dư) "
+        "hoặc bấm nút cược nhanh dưới đây.\n"
+        "🍒🍒🍒 x3 · 🍋🍋🍋 x5 · 🍇🍇🍇 x10 · 🔔🔔🔔 x25\n"
+        "⭐⭐⭐ x50 · 💎💎💎 x200 · 7️⃣7️⃣7️⃣ <b>NỔ HŨ x1000</b>\n"
+        "Hai con giống nhau: hoàn cược."
+        "</blockquote>"
     )
 
 
-@app.on_callback_query(filters.regex(r"^lucky:"))
+async def _play_nohu(send, uid: int, name: str, amount_txt: str):
+    """Một ván nổ hũ. send(text, reply_markup) gửi/sửa tin kết quả."""
+    bal, _ = await _ensure_playable(uid)
+    if amount_txt.strip().lower() in ("all", "tatca", "tất cả", "het", "hết") and bal <= 0:
+        await send(
+            bq("💸 Số dư của bạn đang là <b>0</b>, không có gì để cược all."),
+            None,
+        )
+        return
+    amount = _parse_amount(amount_txt, bal)
+    if amount is None:
+        await send(
+            bq(
+                "Số tiền cược không hợp lệ. Dùng <code>/nohu số_tiền</code> "
+                "(vd: <code>/nohu 50k</code>) hoặc <code>/nohu all</code>."
+            ),
+            None,
+        )
+        return
+    if amount < MIN_BET and amount != bal:
+        await send(bq(f"Cược tối thiểu là <b>{_fmt(MIN_BET)}</b>."), None)
+        return
+    if not _is_owner(uid) and amount > bal:
+        await send(
+            bq(
+                f"Không đủ số dư! Bạn có {_fmt_bal(uid, bal)}, "
+                f"cược tối đa {_fmt_bal(uid, bal)}."
+            ),
+            None,
+        )
+        return
+    await send(
+        "<blockquote expandable>🎰 <b>NỔ HŨ</b>\n"
+        f"👤 Người chơi: <b>{name}</b>\n"
+        f"💵 Cược: <b>{_fmt(amount)}</b>\n"
+        "Đang quay hũ...\n"
+        "🎰 ❔ ❔ ❔</blockquote>",
+        None,
+    )
+    await asyncio.sleep(1.2)
+    reels, mult, label = _spin_nohu()
+    payout = amount * mult
+    net = payout - amount
+    new = await game_db.add_balance(uid, net)
+    if mult > 1:
+        delta_txt = f"+{_fmt(net)}"
+    elif mult == 1:
+        delta_txt = "0 (hoàn cược)"
+    else:
+        delta_txt = f"-{_fmt(amount)}"
+    text = (
+        "<blockquote expandable>🎰 <b>KẾT QUẢ NỔ HŨ</b>\n"
+        f"👤 Người chơi: <b>{name}</b>\n"
+        f"🎰 | {' | '.join(reels)} |\n"
+        f"{label}\n"
+        f"💵 Cược: <b>{_fmt(amount)}</b> · Hệ số: <b>x{mult}</b> · "
+        f"Nhận: <b>{_fmt(payout)}</b>\n"
+        f"Kết quả: <b>{delta_txt}</b>\n"
+        f"Số dư cũ: {_fmt_bal(uid, bal)}\n"
+        f"Số dư mới: <b>{_fmt_bal(uid, new)}</b>"
+        "</blockquote>"
+    )
+    await send(
+        text,
+        InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton(
+                    f"🔄 Quay tiếp {_fmt(amount)}",
+                    callback_data=f"nohu:spin:{amount}:{uid}",
+                ),
+                InlineKeyboardButton("❌ Thoát", callback_data=f"nohu:x:{uid}"),
+            ],
+        ]),
+    )
+
+
+@app.on_message(filters.command(["nohu"], COMMAND_HANDLER))
 @new_task
-async def lucky_callback(client, query: CallbackQuery):
+async def nohu_cmd(client, message: Message):
+    uid, name = get_sender(message)
+    if uid is None:
+        return
+    args = message.text.split()[1:] if message.text else []
+    if not args:
+        bal, _ = await _ensure_playable(uid)
+        await message.reply_text(
+            bq(_nohu_menu_text(uid, bal, name)), reply_markup=_nohu_kb(uid), quote=True
+        )
+        return
+    sent = {}
+
+    async def send(text, reply_markup):
+        if "msg" in sent:
+            await sent["msg"].edit_text(text, reply_markup=reply_markup)
+        else:
+            sent["msg"] = await message.reply_text(
+                text, reply_markup=reply_markup, quote=True
+            )
+
+    await _play_nohu(send, uid, name, args[0])
+
+
+@app.on_callback_query(filters.regex(r"^nohu:"))
+@new_task
+async def nohu_callback(client, query: CallbackQuery):
     parts = query.data.split(":")
     action = parts[1]
     uid = int(parts[-1])
     if not _owner_ok(query, uid):
-        await query.answer("Đây không phải vòng xoay của bạn!", show_alert=True)
+        await query.answer("Đây không phải hũ của bạn!", show_alert=True)
         return
     if action == "x":
         await query.message.delete()
         return
     if action == "spin":
-        bal, _ = await _ensure_playable(uid)
         pname = await _resolve_name(client, uid)
-        await query.edit_message_text(
-            f"<blockquote expandable>🎡 <b>VÒNG XOAY MAY MẮN</b>\n"
-            f"👤 Người chơi: <b>{pname}</b>\n"
-            "Đang quay...\n"
-            "🎡 🎡 🎡</blockquote>",
-        )
-        await asyncio.sleep(1.2)
-        key, label = _roll_lucky()
-        old = bal
-        if key in ("x2", "x5", "x10", "x100"):
-            mult = int(key[1:])
-            new = await game_db.add_balance(uid, bal * (mult - 1))
-            delta = f"+{_fmt(bal * (mult - 1))}"
-        elif key == "bonus":
-            amt = _roll_bonus()
-            new = await game_db.add_balance(uid, amt)
-            delta = f"+{_fmt(amt)}"
-        elif key == "lose50":
-            new = await game_db.add_balance(uid, -int(bal * 0.5))
-            delta = f"-{_fmt(int(bal * 0.5))}"
-        elif key == "lose20":
-            new = await game_db.add_balance(uid, -int(bal * 0.2))
-            delta = f"-{_fmt(int(bal * 0.2))}"
-        elif key == "lose10":
-            new = await game_db.add_balance(uid, -int(bal * 0.1))
-            delta = f"-{_fmt(int(bal * 0.1))}"
-        elif key == "loseall":
-            new = await game_db.add_balance(uid, -bal)
-            delta = f"-{_fmt(bal)}"
-        else:
-            new = bal
-            delta = "0"
-        text = (
-            "<blockquote expandable>🎡 <b>KẾT QUẢ VÒNG XOAY</b>\n"
-            f"👤 Người chơi: <b>{pname}</b>\n"
-            f"Ô trúng: <b>{label}</b>\n"
-            f"Kết quả: <b>{delta}</b>\n"
-            f"Số dư cũ: {_fmt_bal(uid, old)}\n"
-            f"Số dư mới: <b>{_fmt_bal(uid, new)}</b>"
-            "</blockquote>"
-        )
-        await query.edit_message_text(
-            text,
-            reply_markup=InlineKeyboardMarkup([
-                [
-                    InlineKeyboardButton("🔄 Quay tiếp", callback_data=f"lucky:spin:{uid}"),
-                    InlineKeyboardButton("❌ Thoát", callback_data=f"lucky:x:{uid}"),
-                ],
-            ]),
-        )
+
+        async def send(text, reply_markup):
+            await query.edit_message_text(text, reply_markup=reply_markup)
+
+        await _play_nohu(send, uid, pname, parts[2])
         return
 
-# ---------------------------------------------------------------- menu / bxh / gift / sodu
+# ---------------------------------------------------------------- menu / bxh / add / sodu
 def _menu_kb(uid: int):
     return InlineKeyboardMarkup([
         [
@@ -860,7 +907,7 @@ def _menu_kb(uid: int):
         ],
         [
             InlineKeyboardButton("🔤 Nối từ", callback_data=f"mg:noitu:{uid}"),
-            InlineKeyboardButton("🎡 Vòng xoay", callback_data=f"mg:lucky:{uid}"),
+            InlineKeyboardButton("🎰 Nổ hũ", callback_data=f"mg:nohu:{uid}"),
         ],
         [
             InlineKeyboardButton("💰 Số dư", callback_data=f"mg:sodu:{uid}"),
@@ -919,8 +966,8 @@ async def menu_callback(client, query: CallbackQuery):
             f"💰 Số dư: <b>{_fmt_bal(uid, bal)}</b>\n"
             f"Bot ra từ: <b>{start}</b></blockquote>"
         )
-    elif action == "lucky":
-        await query.edit_message_text(_lucky_menu_text(uid, bal, pname), reply_markup=_lucky_kb(uid))
+    elif action == "nohu":
+        await query.edit_message_text(_nohu_menu_text(uid, bal, pname), reply_markup=_nohu_kb(uid))
     elif action == "sodu":
         rank = await game_db.get_rank(uid)
         await query.edit_message_text(
@@ -1008,16 +1055,16 @@ async def sodu_cmd(client, message: Message):
     )
 
 
-@app.on_message(filters.command(["gift"], COMMAND_HANDLER))
+@app.on_message(filters.command(["add"], COMMAND_HANDLER))
 @new_task
-async def gift_cmd(client, message: Message):
+async def add_cmd(client, message: Message):
     uid, name = get_sender(message)
     if uid is None:
         return
     args = message.text.split()[1:] if message.text else []
     target_id = None
     amount_txt = None
-    # /gift <amount> khi reply tin người khác
+    # /add <amount> khi reply tin người khác
     if message.reply_to_message and len(args) == 1:
         r = message.reply_to_message
         target_id = r.from_user.id if r.from_user else (
@@ -1041,9 +1088,9 @@ async def gift_cmd(client, message: Message):
     else:
         await message.reply_text(
             bq(
-                "Dùng: <code>/gift @username số_tiền</code> hoặc "
-                "<code>/gift 123456789 số_tiền</code> (reply tin người nhận + "
-            "<code>/gift số_tiền</code> cũng được).",
+                "Dùng: <code>/add @username số_tiền</code> hoặc "
+                "<code>/add 123456789 số_tiền</code> (reply tin người nhận + "
+            "<code>/add số_tiền</code> cũng được).",
             ),
             quote=True,
         )
@@ -1054,7 +1101,7 @@ async def gift_cmd(client, message: Message):
     bal, _ = await _ensure_playable(uid)
     amount = _parse_amount(amount_txt, bal)
     if amount is None:
-        await message.reply_text(bq("Số tiền tặng không hợp lệ."), quote=True)
+        await message.reply_text(bq("Số tiền không hợp lệ."), quote=True)
         return
     ok, reason, sender_new, receiver_new = await game_db.transfer(
         uid, target_id, amount, is_owner=_is_owner(uid)
@@ -1064,7 +1111,7 @@ async def gift_cmd(client, message: Message):
         return
     recv_name = await _resolve_name(client, target_id)
     await message.reply_text(
-        "<blockquote expandable>🎁 <b>TẶNG TIỀN THÀNH CÔNG</b>\n"
+        "<blockquote expandable>💸 <b>ADD TIỀN THÀNH CÔNG</b>\n"
         f"Người nhận: <b>{recv_name}</b>\n"
         f"Số tiền: <b>{_fmt(amount)}</b>\n"
         f"Số dư của bạn còn: <b>{_fmt_bal(uid, sender_new)}</b>\n"

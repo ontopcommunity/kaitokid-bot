@@ -1,4 +1,4 @@
-"""Số dư trò chơi KaitoKid (tài xỉu, bầu cua, nối từ, vòng xoay, gift).
+"""Số dư trò chơi KaitoKid (tài xỉu, bầu cua, nối từ, nổ hũ, add).
 
 Mỗi người chơi lần đầu được cấp 500.000. Số dư lưu theo user_id
 (âm = acc kênh đăng bằng kênh). Dùng chung cho mọi trò.
