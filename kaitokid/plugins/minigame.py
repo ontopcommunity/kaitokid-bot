@@ -736,6 +736,157 @@ def _nohu_from_value(value: int):
     return reels, 0, "💸 Không trúng"
 
 
+
+def _nohu_font(size):
+    """Font đậm cho ảnh kết quả: DejaVu của matplotlib (có sẵn trên Render)."""
+    from PIL import ImageFont
+    candidates = []
+    try:
+        import matplotlib
+        candidates.append(
+            pathlib.Path(matplotlib.__file__).parent
+            / "mpl-data" / "fonts" / "ttf" / "DejaVuSans-Bold.ttf"
+        )
+    except Exception:
+        pass
+    candidates += [
+        pathlib.Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        pathlib.Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+    ]
+    for c in candidates:
+        if c.exists():
+            return ImageFont.truetype(str(c), size)
+    return ImageFont.load_default()
+
+
+def _draw_symbol(d, img, sym, cx, cy, box):
+    """Vẽ biểu tượng guồng bằng hình khối, không phụ thuộc font emoji."""
+    from PIL import Image, ImageDraw
+    r = box // 2
+    if sym == "BAR":
+        d.rounded_rectangle([cx - int(r*1.18), cy - r // 2, cx + int(r*1.18), cy + r // 2],
+                            radius=18, fill=(18, 18, 28))
+        d.text((cx, cy), "BAR", font=_nohu_font(int(box * 0.44)),
+               fill=(255, 255, 255), anchor="mm")
+    elif sym == "7️⃣":
+        d.text((cx + 4, cy + 6), "7", font=_nohu_font(int(box * 1.25)),
+               fill=(120, 10, 20), anchor="mm")
+        d.text((cx, cy), "7", font=_nohu_font(int(box * 1.25)),
+               fill=(225, 30, 45), anchor="mm")
+    elif sym == "🍋":
+        layer = Image.new("RGBA", (box * 2, box * 2), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        ld.ellipse([box - r, box - int(r * 0.72), box + r, box + int(r * 0.72)],
+                   fill=(250, 205, 40), outline=(214, 160, 10), width=6)
+        ld.ellipse([box - r + 18, box - int(r * 0.5), box - 10, box - 6],
+                   fill=(255, 238, 150))
+        ld.ellipse([box + 6, box - int(r * 0.95), box + int(r * 0.85),
+                    box - int(r * 0.45)], fill=(46, 160, 67))
+        layer = layer.rotate(-24, resample=Image.BICUBIC, center=(box, box))
+        img.paste(layer, (cx - box, cy - box), layer)
+    else:  # 🍇
+        d.line([cx, cy - r, cx + 14, cy - r - 26], fill=(101, 67, 33), width=9)
+        d.ellipse([cx + 8, cy - r - 34, cx + r - 6, cy - r + 8],
+                  fill=(46, 160, 67))
+        rows = [(0, -int(r * 0.62), 3), (0, -int(r * 0.2), 4),
+                (0, int(r * 0.24), 3), (0, int(r * 0.66), 2),
+                (0, int(r * 1.02), 1)]
+        cr = int(r * 0.34)
+        for _, oy, n in rows:
+            for i in range(n):
+                ox = int((i - (n - 1) / 2) * cr * 1.72)
+                d.ellipse([cx + ox - cr, cy + oy - cr, cx + ox + cr, cy + oy + cr],
+                          fill=(124, 58, 190), outline=(84, 32, 140), width=4)
+                d.ellipse([cx + ox - cr // 2, cy + oy - cr // 2,
+                           cx + ox - cr // 6, cy + oy - cr // 6],
+                          fill=(205, 170, 245))
+
+
+def _nohu_image(reels):
+    """Ảnh kết quả phong cách KaitoKid: đêm, trăng, mũ chóp trắng.
+    Trong ảnh CHỈ có tên game + 3 biểu tượng kết quả."""
+    import io
+    from PIL import Image, ImageDraw
+    W, H = 1200, 800
+    img = Image.new("RGB", (W, H), (11, 14, 42))
+    d = ImageDraw.Draw(img, "RGBA")
+    # bầu trời đêm xanh tím theo dải
+    for i in range(16):
+        t = i / 15
+        col = (int(11 + 34 * t), int(14 + 16 * t), int(42 + 58 * t))
+        d.rectangle([0, H * i // 16, W, H * (i + 1) // 16], fill=col)
+    # sao (cố định theo kết quả)
+    rng = random.Random("".join(reels))
+    for _ in range(130):
+        x, y = rng.randrange(W), rng.randrange(int(H * 0.72))
+        rr = rng.choice([1, 1, 2, 2, 3])
+        d.ellipse([x - rr, y - rr, x + rr, y + rr], fill=(255, 255, 235, 220))
+    # trăng lớn góc phải + quầng sáng
+    mx, my, mr = 1010, 150, 105
+    for rr, a in [(mr + 52, 36), (mr + 30, 52), (mr + 14, 76)]:
+        d.ellipse([mx - rr, my - rr, mx + rr, my + rr], fill=(250, 240, 200, a))
+    d.ellipse([mx - mr, my - mr, mx + mr, my + mr], fill=(252, 244, 205))
+    for ox, oy, rr in [(-38, -22, 17), (28, 34, 13), (44, -40, 10), (-8, 52, 9)]:
+        d.ellipse([mx + ox - rr, my + oy - rr, mx + ox + rr, my + oy + rr],
+                  fill=(238, 226, 182))
+    # mũ chóp trắng nghiêng bên trái tiêu đề (KaitoKid)
+    hat = Image.new("RGBA", (340, 300), (0, 0, 0, 0))
+    hd = ImageDraw.Draw(hat)
+    hd.polygon([(105, 235), (125, 45), (235, 45), (255, 235)], fill=(250, 250, 252))
+    hd.rectangle([118, 185, 242, 228], fill=(38, 92, 200))
+    hd.ellipse([28, 218, 332, 268], fill=(250, 250, 252))
+    hd.ellipse([28, 218, 332, 268], outline=(190, 196, 215), width=4)
+    hat = hat.rotate(14, resample=Image.BICUBIC)
+    img.paste(hat, (36, 26), hat)
+    d = ImageDraw.Draw(img, "RGBA")
+    # tiêu đề tên game
+    title_font = _nohu_font(118)
+    d.text((W // 2 + 5, 158), "NỔ HŨ", font=title_font,
+           fill=(90, 40, 130), anchor="mm")
+    d.text((W // 2, 152), "NỔ HŨ", font=title_font,
+           fill=(255, 205, 60), anchor="mm", stroke_width=3,
+           stroke_fill=(120, 70, 0))
+    # 3 ô guồng
+    jackpot = reels == ["7️⃣", "7️⃣", "7️⃣"]
+    card_w, card_h, gap, top = 300, 320, 44, 300
+    x0 = (W - (card_w * 3 + gap * 2)) // 2
+    for i, sym in enumerate(reels):
+        x = x0 + i * (card_w + gap)
+        d.rounded_rectangle([x + 8, top + 12, x + card_w + 8, top + card_h + 12],
+                            radius=42, fill=(0, 0, 0, 110))
+        d.rounded_rectangle([x, top, x + card_w, top + card_h], radius=42,
+                            fill=(252, 250, 244),
+                            outline=(255, 190, 40) if jackpot else (120, 130, 200),
+                            width=10 if jackpot else 6)
+        d.rounded_rectangle([x + 18, top + 18, x + card_w - 18, top + 92],
+                            radius=30, fill=(255, 255, 255, 90))
+        _draw_symbol(d, img, sym, x + card_w // 2, top + card_h // 2, 190)
+        d = ImageDraw.Draw(img, "RGBA")
+    # tia lấp lánh khi nổ hũ
+    if jackpot:
+        for sx, sy in [(150, 300), (1050, 330), (600, 262), (210, 640), (990, 640)]:
+            d.polygon([(sx, sy - 30), (sx + 8, sy - 8), (sx + 30, sy),
+                       (sx + 8, sy + 8), (sx, sy + 30), (sx - 8, sy + 8),
+                       (sx - 30, sy), (sx - 8, sy - 8)], fill=(255, 220, 90))
+    # mái nhà thành phố dưới đáy
+    rng2 = random.Random(7)
+    x = -10
+    while x < W:
+        bw = rng2.randrange(70, 150)
+        bh = rng2.randrange(46, 118)
+        d.rectangle([x, H - bh, x + bw, H], fill=(7, 8, 24))
+        for _ in range(bw // 22):
+            wx = x + rng2.randrange(8, max(9, bw - 14))
+            wy = H - bh + rng2.randrange(10, max(11, bh - 14))
+            d.rectangle([wx, wy, wx + 7, wy + 10], fill=(255, 214, 110, 230))
+        x += bw + rng2.randrange(2, 14)
+    buf = io.BytesIO()
+    buf.name = "nohu.png"
+    img.save(buf, "PNG")
+    buf.seek(0)
+    return buf
+
+
 def _nohu_kb(uid: int):
     row = [
         InlineKeyboardButton(f"🎰 {_fmt(a)}", callback_data=f"nohu:spin:{a}:{uid}")
@@ -809,21 +960,19 @@ async def _play_nohu(client, chat_id, uid: int, name: str, amount_txt: str,
             delta_txt = "±0"
         else:
             delta_txt = f"-{_fmt(amount)}"
-        text = (
+        # Ảnh chỉ có tên game + kết quả; tiền/thông tin người chơi ở caption.
+        caption = (
             "<blockquote expandable>"
-            "🎰 <b>NỔ HŨ</b> 🎰\n"
-            "┏━━━━━━━━━━━━━┓\n"
-            f"┃  {'  ┃  '.join(reels)}  ┃\n"
-            "┗━━━━━━━━━━━━━┛\n"
             f"{label}\n"
             f"🎟 Cược: <b>{_fmt(amount)}</b> · Hệ số: <b>x{mult}</b>\n"
             f"💵 Nhận: <b>{_fmt(payout)}</b> (<b>{delta_txt}</b>)\n"
             f"💰 Số dư: <b>{_fmt_bal(uid, new)}</b>"
             "</blockquote>"
         )
-        await client.send_message(
+        await client.send_photo(
             chat_id,
-            text,
+            _nohu_image(reels),
+            caption=caption,
             reply_markup=InlineKeyboardMarkup([
                 [
                     InlineKeyboardButton(
