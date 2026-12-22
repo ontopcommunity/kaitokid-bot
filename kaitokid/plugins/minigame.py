@@ -743,8 +743,8 @@ def _spin_nohu():
             label = "🎉 THẮNG!"
         return reels, mult, label
     if reels[0] == reels[1] or reels[1] == reels[2] or reels[0] == reels[2]:
-        return reels, 1, "😐 Hai con giống nhau — hoàn cược."
-    return reels, 0, "💸 Không trúng — mất cược."
+        return reels, 1, "😐 Hoàn cược"
+    return reels, 0, "💸 Không trúng"
 
 
 def _nohu_kb(uid: int):
@@ -760,17 +760,10 @@ def _nohu_kb(uid: int):
 
 
 def _nohu_menu_text(uid: int, balance: int, name: str = "") -> str:
-    who = f"👤 Người chơi: <b>{name}</b>\n" if name else ""
     return (
         "<blockquote expandable>🎰 <b>NỔ HŨ</b>\n"
-        f"{who}"
         f"💰 Số dư: <b>{_fmt_bal(uid, balance)}</b>\n"
-        "Cược bằng lệnh <code>/nohu số_tiền</code> "
-        "(vd: <code>/nohu 50k</code>, <code>/nohu all</code> cược hết số dư) "
-        "hoặc bấm nút cược nhanh dưới đây.\n"
-        "🍒🍒🍒 x3 · 🍋🍋🍋 x5 · 🍇🍇🍇 x10 · 🔔🔔🔔 x25\n"
-        "⭐⭐⭐ x50 · 💎💎💎 x200 · 7️⃣7️⃣7️⃣ <b>NỔ HŨ x1000</b>\n"
-        "Hai con giống nhau: hoàn cược."
+        "<code>/nohu số_tiền</code> · <code>/nohu all</code>"
         "</blockquote>"
     )
 
@@ -807,10 +800,8 @@ async def _play_nohu(send, uid: int, name: str, amount_txt: str):
         )
         return
     await send(
-        "<blockquote expandable>🎰 <b>NỔ HŨ</b>\n"
-        f"👤 Người chơi: <b>{name}</b>\n"
-        f"💵 Cược: <b>{_fmt(amount)}</b>\n"
-        "Đang quay hũ...\n"
+        "<blockquote expandable>🎰 <b>NỔ HŨ</b> · "
+        f"Cược: <b>{_fmt(amount)}</b>\n"
         "🎰 ❔ ❔ ❔</blockquote>",
         None,
     )
@@ -826,15 +817,11 @@ async def _play_nohu(send, uid: int, name: str, amount_txt: str):
     else:
         delta_txt = f"-{_fmt(amount)}"
     text = (
-        "<blockquote expandable>🎰 <b>KẾT QUẢ NỔ HŨ</b>\n"
-        f"👤 Người chơi: <b>{name}</b>\n"
-        f"🎰 | {' | '.join(reels)} |\n"
-        f"{label}\n"
-        f"💵 Cược: <b>{_fmt(amount)}</b> · Hệ số: <b>x{mult}</b> · "
-        f"Nhận: <b>{_fmt(payout)}</b>\n"
-        f"Kết quả: <b>{delta_txt}</b>\n"
-        f"Số dư cũ: {_fmt_bal(uid, bal)}\n"
-        f"Số dư mới: <b>{_fmt_bal(uid, new)}</b>"
+        "<blockquote expandable>🎰 <b>NỔ HŨ</b>\n"
+        f"🎰 | {' | '.join(reels)} | {label}\n"
+        f"Cược: <b>{_fmt(amount)}</b> · x{mult} · Nhận: <b>{_fmt(payout)}</b> "
+        f"(<b>{delta_txt}</b>)\n"
+        f"💰 Số dư: <b>{_fmt_bal(uid, new)}</b>"
         "</blockquote>"
     )
     await send(

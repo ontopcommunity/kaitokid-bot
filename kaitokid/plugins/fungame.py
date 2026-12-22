@@ -27,7 +27,7 @@ __HELP__ = """
 /tx - Tài xỉu 🎲 (vd: /tx tài 5k; thắng x3, cược tối thiểu 5.000, viết tắt 5k/1m/1b)
 /bc - Bầu cua tôm cá 🦀
 /noitu - Nối từ 🔤 (mỗi câu đúng +5% số dư)
-/nohu - Nổ hũ 🎰 (vd: /nohu 50k, /nohu all cược hết số dư; 7️⃣7️⃣7️⃣ nổ hũ x1000)
+/nohu - Nổ hũ 🎰 (vd: /nohu 50k, /nohu all)
 /sodu - Xem số dư 💰
 /bxh - Bảng xếp hạng số tiền 🏆
 /add - Add tiền cho người khác 💸 (vd: /add @username 1000)</blockquote>
