@@ -235,7 +235,11 @@ def _roll_tx():
     return d, total, ("tai" if total >= 11 else "xiu")
 
 
-async def _play_tx(message: Message, uid: int, name: str, choice: str, amount: int):
+_TX_ROLLING = set()
+
+
+async def _play_tx(client, message: Message, uid: int, name: str, choice: str, amount: int):
+    """Đủ cửa + tiền: tung 3 xúc xắc 🎲 thật, chờ xong hiện kết quả."""
     if amount < MIN_BET:
         await message.reply_text(
             bq(f"Cược tối thiểu là <b>{_fmt(MIN_BET)}</b>."),
@@ -249,38 +253,58 @@ async def _play_tx(message: Message, uid: int, name: str, choice: str, amount: i
             quote=True,
         )
         return
-    d, total, result = _roll_tx()
-    faces = " ".join(DICE_FACE[x] for x in d)
-    old = bal
-    if result == "bao":
-        new = await game_db.add_balance(uid, -amount)
-        outcome = "🌪️ <b>BÃO!</b> Ba con giống nhau, nhà cái ăn cả hai cửa."
-        delta_txt = f"-{_fmt(amount)}"
-    elif result == choice:
-        new = await game_db.add_balance(uid, amount * 3)
-        outcome = "🎉 <b>THẮNG!</b>"
-        delta_txt = f"+{_fmt(amount * 3)}"
-    else:
-        new = await game_db.add_balance(uid, -amount)
-        outcome = "💔 <b>THUA!</b>"
-        delta_txt = f"-{_fmt(amount)}"
-    res_name = {"tai": "Tài", "xiu": "Xỉu", "bao": "Bão"}[result]
-    choice_name = "Tài" if choice == "tai" else "Xỉu"
-    refill_txt = "\n💸 Hết tiền nên bot cấp lại 500.000 để chơi tiếp." if refilled else ""
-    who = f"👤 Người chơi: <b>{name}</b>\n" if name else ""
-    text = (
-        "<blockquote expandable>"
-        "🎲 <b>KẾT QUẢ TÀI XỈU</b>\n"
-        f"{who}"
-        f"{faces}  ({d[0]} - {d[1]} - {d[2]})\n"
-        f"Tổng: <b>{total}</b> → <b>{res_name}</b>\n"
-        f"Bạn cược: <b>{choice_name} {_fmt(amount)}</b>\n"
-        f"{outcome} ({delta_txt})\n"
-        f"Số dư cũ: {_fmt_bal(uid, old)}\n"
-        f"Số dư mới: <b>{_fmt_bal(uid, new)}</b>{refill_txt}"
-        "</blockquote>"
-    )
-    await message.reply_text(bq(text), reply_markup=_tx_kb(uid, "after"), quote=True)
+    roll_key = (message.chat.id, uid)
+    if roll_key in _TX_ROLLING:
+        await message.reply_text(bq("🎲 Đang tung xúc xắc, chờ kết quả đã!"), quote=True)
+        return
+    _TX_ROLLING.add(roll_key)
+    try:
+        d = []
+        last_dice = None
+        for _ in range(3):
+            last_dice = await client.send_dice(
+                message.chat.id, emoji="🎲", reply_to_message_id=message.id
+            )
+            d.append(last_dice.dice.value if last_dice.dice else random.randint(1, 6))
+        await asyncio.sleep(3)  # chờ animation tung xúc xắc xong
+        total = sum(d)
+        result = "bao" if d[0] == d[1] == d[2] else ("tai" if total >= 11 else "xiu")
+        faces = " ".join(DICE_FACE[x] for x in d)
+        old = bal
+        if result == "bao":
+            new = await game_db.add_balance(uid, -amount)
+            outcome = "🌪️ <b>BÃO!</b> Ba con giống nhau, nhà cái ăn cả hai cửa."
+            delta_txt = f"-{_fmt(amount)}"
+        elif result == choice:
+            new = await game_db.add_balance(uid, amount * 3)
+            outcome = "🎉 <b>THẮNG!</b>"
+            delta_txt = f"+{_fmt(amount * 3)}"
+        else:
+            new = await game_db.add_balance(uid, -amount)
+            outcome = "💔 <b>THUA!</b>"
+            delta_txt = f"-{_fmt(amount)}"
+        res_name = {"tai": "Tài", "xiu": "Xỉu", "bao": "Bão"}[result]
+        choice_name = "Tài" if choice == "tai" else "Xỉu"
+        refill_txt = "\n💸 Hết tiền nên bot cấp lại 500.000 để chơi tiếp." if refilled else ""
+        who = f"👤 Người chơi: <b>{name}</b>\n" if name else ""
+        text = (
+            "<blockquote expandable>"
+            "🎲 <b>KẾT QUẢ TÀI XỈU</b>\n"
+            f"{who}"
+            f"{faces}  ({d[0]} - {d[1]} - {d[2]})\n"
+            f"Tổng: <b>{total}</b> → <b>{res_name}</b>\n"
+            f"Bạn cược: <b>{choice_name} {_fmt(amount)}</b>\n"
+            f"{outcome} ({delta_txt})\n"
+            f"Số dư cũ: {_fmt_bal(uid, old)}\n"
+            f"Số dư mới: <b>{_fmt_bal(uid, new)}</b>{refill_txt}"
+            "</blockquote>"
+        )
+        await client.send_message(
+            message.chat.id, bq(text), reply_markup=_tx_kb(uid, "after"),
+            reply_to_message_id=last_dice.id if last_dice else message.id,
+        )
+    finally:
+        _TX_ROLLING.discard(roll_key)
 
 
 @app.on_message(filters.command(["tx"], COMMAND_HANDLER))
@@ -295,22 +319,58 @@ async def tx_cmd(client, message: Message):
         return
     args = message.text.split()[1:] if message.text else []
     bal, _ = await _ensure_playable(uid)
-    if len(args) >= 2:
-        choice = args[0].lower()
-        if choice not in ("tai", "xiu", "tài", "xỉu"):
-            await message.reply_text(
-                bq("Cửa cược phải là <b>tài</b> hoặc <b>xỉu</b>. Ví dụ: <code>/tx tài 100</code>"),
-                quote=True,
-            )
-            return
-        choice = "tai" if choice in ("tai", "tài") else "xiu"
-        amount = _parse_amount(args[1], bal)
-        if amount is None:
-            await message.reply_text(bq("Số tiền cược không hợp lệ."), quote=True)
-            return
-        await _play_tx(message, uid, name, choice, amount)
+    key = (message.chat.id, uid)
+    # Phân loại tham số bất kể thứ tự: cửa (tài/xỉu) và tiền (số/all).
+    choice = None
+    amount = None
+    for a in args:
+        low = a.lower()
+        if low in ("tai", "tài", "t"):
+            choice = "tai"
+        elif low in ("xiu", "xỉu", "x"):
+            choice = "xiu"
+        else:
+            parsed = _parse_amount(a, bal)
+            if parsed is None:
+                await message.reply_text(
+                    bq("Tham số không hợp lệ. Dùng <code>/tx tài 50k</code>, "
+                       "<code>/tx xỉu all</code> hoặc gõ <code>/tx</code> để chọn."),
+                    quote=True,
+                )
+                return
+            amount = parsed
+    if choice and amount:
+        # Đủ cả hai: tung ngay.
+        TX_SESSIONS.pop(key, None)
+        await _play_tx(client, message, uid, name, choice, amount)
         return
-    # /tx không tham số: hiện hướng dẫn + chọn cửa
+    if choice:
+        # Thiếu tiền: chỉ hỏi tiền.
+        TX_SESSIONS[key] = {"choice": choice, "amount": None, "ts": time.time()}
+        cname = "Tài" if choice == "tai" else "Xỉu"
+        await message.reply_text(
+            f"<blockquote expandable>🎲 <b>TÀI XỈU</b>\n"
+            f"👤 Người chơi: <b>{name}</b>\n"
+            f"🎯 Cửa: <b>{cname}</b>\n"
+            f"💰 Số dư: <b>{_fmt_bal(uid, bal)}</b>\n"
+            "Cược bao nhiêu?</blockquote>",
+            reply_markup=_tx_kb(uid, "amount", choice), quote=True,
+        )
+        return
+    if amount:
+        # Thiếu cửa: chỉ hỏi tài hay xỉu (all đã là tiền cược).
+        TX_SESSIONS[key] = {"choice": None, "amount": amount, "ts": time.time()}
+        await message.reply_text(
+            f"<blockquote expandable>🎲 <b>TÀI XỈU</b>\n"
+            f"👤 Người chơi: <b>{name}</b>\n"
+            f"🎟 Cược: <b>{_fmt(amount)}</b>\n"
+            f"💰 Số dư: <b>{_fmt_bal(uid, bal)}</b>\n"
+            "Cược Tài hay Xỉu?</blockquote>",
+            reply_markup=_tx_kb(uid, "choice"), quote=True,
+        )
+        return
+    # Thiếu cả hai: hỏi cả hai (chọn cửa trước, rồi tiền).
+    TX_SESSIONS[key] = {"choice": None, "amount": None, "ts": time.time()}
     await message.reply_text(
         bq(_tx_help_text(uid, bal, name)), reply_markup=_tx_kb(uid, "choice"), quote=True
     )
@@ -345,6 +405,15 @@ async def _tx_callback_inner(client, query, parts, action, uid, key):
         return
     if action == "c":
         choice = parts[2]
+        sess = TX_SESSIONS.get(key) or {}
+        if sess.get("amount"):
+            # Đã có tiền từ trước, chọn cửa xong là tung ngay.
+            amount = sess["amount"]
+            TX_SESSIONS.pop(key, None)
+            pname = await _resolve_name(client, uid)
+            await query.message.delete()
+            await _play_tx(client, query.message, uid, pname, choice, amount)
+            return
         TX_SESSIONS[key] = {"choice": choice, "amount": None, "ts": time.time()}
         cname = "Tài" if choice == "tai" else "Xỉu"
         pname = await _resolve_name(client, uid)
@@ -366,21 +435,34 @@ async def _tx_callback_inner(client, query, parts, action, uid, key):
         return
     if action == "a":
         sess = TX_SESSIONS.get(key)
-        if not sess or not sess.get("choice") or time.time() - sess.get("ts", 0) > SESSION_TTL:
+        if not sess or time.time() - sess.get("ts", 0) > SESSION_TTL:
             TX_SESSIONS.pop(key, None)
             await _safe_answer(query, "Ván đã hết hạn, gõ /tx để chơi lại.", show_alert=True)
             return
         bal, _ = await _ensure_playable(uid)
         amount = bal if parts[2] == "all" else int(parts[2])
         pname = await _resolve_name(client, uid)
+        if not sess.get("choice"):
+            # Có tiền rồi, thiếu cửa: hỏi tài hay xỉu.
+            sess["amount"] = amount
+            sess["ts"] = time.time()
+            await query.edit_message_text(
+                f"<blockquote expandable>🎲 <b>TÀI XỈU</b>\n"
+                f"👤 Người chơi: <b>{pname}</b>\n"
+                f"🎟 Cược: <b>{_fmt(amount)}</b>\n"
+                f"💰 Số dư: <b>{_fmt_bal(uid, bal)}</b>\n"
+                "Cược Tài hay Xỉu?</blockquote>",
+                reply_markup=_tx_kb(uid, "choice"),
+            )
+            return
         await query.message.delete()
-        await _play_tx(query.message, uid, pname, sess["choice"], amount)
+        await _play_tx(client, query.message, uid, pname, sess["choice"], amount)
         TX_SESSIONS.pop(key, None)
         return
     if action == "cu":
         sess = TX_SESSIONS.get(key)
-        if not sess or not sess.get("choice"):
-            await _safe_answer(query, "Chọn cửa Tài/Xỉu trước đã!", show_alert=True)
+        if not sess:
+            await _safe_answer(query, "Ván đã hết hạn, gõ /tx để chơi lại.", show_alert=True)
             return
         PENDING_CUSTOM[key] = {"game": "tx"}
         await query.edit_message_text(
@@ -451,6 +533,87 @@ def _bc_text(uid: int, bets: dict, chip: int, balance: int, name: str = "") -> s
     return "\n".join(lines)
 
 
+
+BC_ALIASES = {
+    "nai": "nai", "bau": "bau", "bầu": "bau", "ga": "ga", "gà": "ga",
+    "tom": "tom", "tôm": "tom", "cua": "cua", "ca": "ca", "cá": "ca",
+}
+
+
+def _bc_amount_kb(uid: int):
+    row = [
+        InlineKeyboardButton(f"{_fmt(a)}", callback_data=f"bc:betamt:{a}:{uid}")
+        for a in BC_CHIPS
+    ]
+    row.append(InlineKeyboardButton("ALL", callback_data=f"bc:betamt:all:{uid}"))
+    return InlineKeyboardMarkup([
+        row,
+        [InlineKeyboardButton("✏️ Tùy chỉnh", callback_data=f"bc:cu:{uid}")],
+        [InlineKeyboardButton("❌ Hủy", callback_data=f"bc:x:{uid}")],
+    ])
+
+
+async def _bc_roll(client, chat_id, uid: int, sess: dict, edit_message=None):
+    """Lắc bầu cua với bets đã đặt, hiện kết quả."""
+    key = (chat_id, uid)
+    dice = [random.choice([k for k, _ in BC_SYMBOLS]) for _ in range(3)]
+    counts = {k: dice.count(k) for k, _ in BC_SYMBOLS}
+    total_bet = sum(sess["bets"].values())
+    total_back = 0
+    detail = []
+    for bkey, label in BC_SYMBOLS:
+        b = sess["bets"].get(bkey, 0)
+        if not b:
+            continue
+        c = counts[bkey]
+        if c:
+            back = b * (c + 1)
+            total_back += back
+            detail.append(f"{label}: ra {c} lần → +{_fmt(back - b)}")
+        else:
+            detail.append(f"{label}: không ra → -{_fmt(b)}")
+    old = sess.get("start_bal", await game_db.get_balance(uid))
+    new = await game_db.add_balance(uid, total_back)
+    net = total_back - total_bet
+    faces = " ".join(BC_EMOJI[k] for k in dice)
+    verdict = "🎉 <b>THẮNG!</b>" if net > 0 else ("😐 <b>HÒA!</b>" if net == 0 else "💔 <b>THUA!</b>")
+    pname = sess.get("name", "")
+    who = f"👤 Người chơi: <b>{pname}</b>\n" if pname else ""
+    text = (
+        "<blockquote expandable>🦀 <b>KẾT QUẢ BẦU CUA</b>\n"
+        f"{who}"
+        f"{faces}\n"
+        + "\n".join(detail)
+        + f"\n{verdict} ({'+' if net >= 0 else ''}{_fmt(net)})\n"
+        f"Tổng cược: {_fmt(total_bet)}  •  Nhận lại: {_fmt(total_back)}\n"
+        f"Số dư cũ: {_fmt_bal(uid, old)}\n"
+        f"Số dư mới: <b>{_fmt_bal(uid, new)}</b>"
+        "</blockquote>"
+    )
+    BC_SESSIONS.pop(key, None)
+    kb = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("🔄 Chơi tiếp", callback_data=f"mg:bc:{uid}"),
+            InlineKeyboardButton("❌ Thoát", callback_data=f"bc:x:{uid}"),
+        ],
+    ])
+    if edit_message is not None:
+        await edit_message.edit_text(text, reply_markup=kb)
+    else:
+        await client.send_message(chat_id, text, reply_markup=kb)
+
+
+async def _bc_bet_and_roll(client, chat_id, uid: int, sess: dict, symbol: str, amount: int, edit_message=None):
+    """Đủ ô + tiền: đặt cược rồi lắc ngay. Trả False nếu không đủ số dư."""
+    bal, _ = await _ensure_playable(uid)
+    if not _is_owner(uid) and amount > bal:
+        return False
+    await game_db.add_balance(uid, -amount)
+    sess["bets"][symbol] = sess["bets"].get(symbol, 0) + amount
+    await _bc_roll(client, chat_id, uid, sess, edit_message=edit_message)
+    return True
+
+
 @app.on_message(filters.command(["bc"], COMMAND_HANDLER))
 @new_task
 async def bc_cmd(client, message: Message):
@@ -459,13 +622,56 @@ async def bc_cmd(client, message: Message):
         return
     bal, _ = await _ensure_playable(uid)
     key = (message.chat.id, uid)
-    BC_SESSIONS[key] = {"bets": {}, "chip": BC_CHIPS[0], "msg_id": None, "start_bal": bal, "name": name}
+    args = message.text.split()[1:] if message.text else []
+    # Phân loại tham số: ô (nai/bầu/gà/tôm/cua/cá) và tiền (số/all).
+    symbol = None
+    amount = None
+    for a in args:
+        low = a.lower()
+        if low in BC_ALIASES:
+            symbol = BC_ALIASES[low]
+        else:
+            parsed = _parse_amount(a, bal)
+            if parsed is None:
+                await message.reply_text(
+                    bq("Tham số không hợp lệ. Dùng <code>/bc cua 50k</code>, "
+                       "<code>/bc tôm all</code> hoặc gõ <code>/bc</code> để chọn."),
+                    quote=True,
+                )
+                return
+            amount = parsed
+    sess = {"bets": {}, "chip": amount or BC_CHIPS[0], "msg_id": None,
+            "start_bal": bal, "name": name, "pending_symbol": symbol}
+    BC_SESSIONS[key] = sess
+    if symbol and amount:
+        # Đủ cả hai: đặt rồi lắc ngay.
+        if not await _bc_bet_and_roll(client, message.chat.id, uid, sess, symbol, amount):
+            BC_SESSIONS.pop(key, None)
+            await message.reply_text(
+                bq(f"Không đủ số dư! Bạn có {_fmt_bal(uid, bal)}, cược tối đa {_fmt_bal(uid, bal)}."),
+                quote=True,
+            )
+        return
+    if symbol:
+        # Thiếu tiền: chỉ hỏi tiền.
+        label = BC_EMOJI[symbol]
+        sent = await message.reply_text(
+            f"<blockquote expandable>🦀 <b>BẦU CUA TÔM CÁ</b>\n"
+            f"👤 Người chơi: <b>{name}</b>\n"
+            f"🎯 Ô: <b>{label}</b>\n"
+            f"💰 Số dư: <b>{_fmt_bal(uid, bal)}</b>\n"
+            "Cược bao nhiêu?</blockquote>",
+            reply_markup=_bc_amount_kb(uid), quote=True,
+        )
+        sess["msg_id"] = sent.id
+        return
+    # Thiếu ô (hoặc thiếu cả hai): hiện bàn chọn ô, mức cược đã có thì giữ.
     sent = await message.reply_text(
-        bq(_bc_text(uid, {}, BC_CHIPS[0], bal, name)),
-        reply_markup=_bc_kb(uid, {}, BC_CHIPS[0]),
+        bq(_bc_text(uid, {}, sess["chip"], bal, name)),
+        reply_markup=_bc_kb(uid, {}, sess["chip"]),
         quote=True,
     )
-    BC_SESSIONS[key]["msg_id"] = sent.id
+    sess["msg_id"] = sent.id
 
 
 @app.on_callback_query(filters.regex(r"^bc:"))
@@ -521,56 +727,27 @@ async def bc_callback(client, query: CallbackQuery):
             reply_markup=_bc_kb(uid, sess["bets"], sess["chip"]),
         )
         return
+    if action == "betamt":
+        symbol = sess.get("pending_symbol")
+        if not symbol:
+            await query.answer("Chọn ô trước đã!", show_alert=True)
+            return
+        bal, _ = await _ensure_playable(uid)
+        amount = bal if parts[2] == "all" else int(parts[2])
+        if not await _bc_bet_and_roll(
+            client, query.message.chat.id, uid, sess, symbol, amount,
+            edit_message=query.message,
+        ):
+            await query.answer(
+                f"Không đủ số dư! Bạn còn {_fmt_bal(uid, bal)}.", show_alert=True
+            )
+        return
     if action == "roll":
         if not sess["bets"]:
             await query.answer("Đặt cược vào ít nhất một ô trước đã!", show_alert=True)
             return
-        dice = [random.choice([k for k, _ in BC_SYMBOLS]) for _ in range(3)]
-        counts = {k: dice.count(k) for k, _ in BC_SYMBOLS}
-        total_bet = sum(sess["bets"].values())
-        total_back = 0
-        detail = []
-        for key, label in BC_SYMBOLS:
-            b = sess["bets"].get(key, 0)
-            if not b:
-                continue
-            c = counts[key]
-            if c:
-                back = b * (c + 1)
-                total_back += back
-                detail.append(f"{label}: ra {c} lần → +{_fmt(back - b)}")
-            else:
-                detail.append(f"{label}: không ra → -{_fmt(b)}")
-        old = sess.get("start_bal", await game_db.get_balance(uid))
-        new = await game_db.add_balance(uid, total_back)
-        net = total_back - total_bet
-        faces = " ".join(BC_EMOJI[k] for k in dice)
-        verdict = "🎉 <b>THẮNG!</b>" if net > 0 else ("😐 <b>HÒA!</b>" if net == 0 else "💔 <b>THUA!</b>")
-        pname = sess.get("name", "")
-        who = f"👤 Người chơi: <b>{pname}</b>\n" if pname else ""
-        text = (
-            "<blockquote expandable>🦀 <b>KẾT QUẢ BẦU CUA</b>\n"
-            f"{who}"
-            f"{faces}\n"
-            + "\n".join(detail)
-            + f"\n{verdict} ({'+' if net >= 0 else ''}{_fmt(net)})\n"
-            f"Tổng cược: {_fmt(total_bet)}  •  Nhận lại: {_fmt(total_back)}\n"
-            f"Số dư cũ: {_fmt_bal(uid, old)}\n"
-            f"Số dư mới: <b>{_fmt_bal(uid, new)}</b>"
-            "</blockquote>"
-        )
-        BC_SESSIONS.pop(key, None)
-        await query.edit_message_text(
-            text,
-            reply_markup=InlineKeyboardMarkup([
-                [
-                    InlineKeyboardButton("🔄 Chơi tiếp", callback_data=f"mg:bc:{uid}"),
-                    InlineKeyboardButton("❌ Thoát", callback_data=f"bc:x:{uid}"),
-                ],
-            ]),
-        )
+        await _bc_roll(client, query.message.chat.id, uid, sess, edit_message=query.message)
         return
-
 # ---------------------------------------------------------------- nối từ
 NT_TIMEOUT = 300  # 5 phút không chơi thì ván tự hết
 
@@ -1176,12 +1353,9 @@ async def _play_nohu(client, chat_id, uid: int, name: str, amount_txt: str,
         return
     amount = _parse_amount(amount_txt, bal)
     if amount is None:
+        # Thiếu/sai tiền cược: hỏi đúng tiền cược.
         await send_error(
-            bq(
-                "Số tiền cược không hợp lệ. Dùng <code>/nohu số_tiền</code> "
-                "(vd: <code>/nohu 50k</code>) hoặc <code>/nohu all</code>."
-            ),
-            None,
+            bq(_nohu_menu_text(uid, bal, name)), _nohu_kb(uid),
         )
         return
     if amount < MIN_BET and amount != bal:
@@ -1477,6 +1651,33 @@ async def add_cmd(client, message: Message):
                 )
                 return
         amount_txt = args[1]
+    elif len(args) == 1:
+        # Thiếu một tham số: hỏi đúng tham số đó.
+        key = (message.chat.id, uid)
+        bal0, _ = await _ensure_playable(uid)
+        parsed = _parse_amount(args[0], bal0)
+        if parsed is not None and not args[0].startswith("@"):
+            PENDING_CUSTOM[key] = {"game": "add", "amount": parsed}
+            await message.reply_text(
+                bq(f"💸 Add <b>{_fmt(parsed)}</b> cho ai? Gõ <code>@username</code> hoặc ID người nhận."),
+                quote=True,
+            )
+        else:
+            raw = args[0].lstrip("@")
+            if raw.lstrip("-").isdigit():
+                tid = int(raw)
+            else:
+                try:
+                    tid = (await client.get_users(raw)).id
+                except Exception:
+                    await message.reply_text(bq(f"Không tìm thấy người chơi @{raw}."), quote=True)
+                    return
+            PENDING_CUSTOM[key] = {"game": "add", "target_id": tid}
+            await message.reply_text(
+                bq("💸 Add bao nhiêu? Gõ số tiền (vd: <code>50k</code>, <code>1m</code>)."),
+                quote=True,
+            )
+        return
     else:
         await message.reply_text(
             bq(
@@ -1526,6 +1727,41 @@ async def game_input_watcher(client, message: Message):
     if pend:
         PENDING_CUSTOM.pop(key, None)
         bal, _ = await _ensure_playable(uid)
+        if pend["game"] == "add":
+            target_id = pend.get("target_id")
+            amount = pend.get("amount")
+            if target_id is None:
+                raw = message.text.strip().lstrip("@")
+                if raw.lstrip("-").isdigit():
+                    target_id = int(raw)
+                else:
+                    try:
+                        target_id = (await client.get_users(raw)).id
+                    except Exception:
+                        await message.reply_text(bq(f"Không tìm thấy người chơi @{raw}."), quote=True)
+                        return
+            if amount is None:
+                amount = _parse_amount(message.text, bal)
+                if amount is None:
+                    await message.reply_text(bq("Số tiền không hợp lệ."), quote=True)
+                    return
+            ok, reason, sender_new, receiver_new = await game_db.transfer(
+                uid, target_id, amount, is_owner=_is_owner(uid)
+            )
+            if not ok:
+                await message.reply_text(bq(f"❌ {reason} Số dư của bạn: {_fmt_bal(uid, bal)}."), quote=True)
+                return
+            recv_name = await _resolve_name(client, target_id)
+            await message.reply_text(
+                "<blockquote expandable>💸 <b>ADD TIỀN THÀNH CÔNG</b>\n"
+                f"Người nhận: <b>{recv_name}</b>\n"
+                f"Số tiền: <b>{_fmt(amount)}</b>\n"
+                f"Số dư của bạn còn: <b>{_fmt_bal(uid, sender_new)}</b>\n"
+                f"Số dư người nhận: <b>{_fmt_bal(target_id, receiver_new)}</b>"
+                "</blockquote>",
+                quote=True,
+            )
+            return
         amount = _parse_amount(message.text, bal)
         if amount is None:
             await message.reply_text(bq("Số tiền không hợp lệ, ván đã hủy."), quote=True)
@@ -1538,15 +1774,36 @@ async def game_input_watcher(client, message: Message):
             return
         if pend["game"] == "tx":
             sess = TX_SESSIONS.get(key)
-            if not sess or not sess.get("choice"):
+            if not sess:
                 await message.reply_text(bq("Ván tài xỉu đã hết hạn, gõ /tx để chơi lại."), quote=True)
                 return
+            if not sess.get("choice"):
+                sess["amount"] = amount
+                sess["ts"] = time.time()
+                bal2, _ = await _ensure_playable(uid)
+                await message.reply_text(
+                    f"<blockquote expandable>🎲 <b>TÀI XỈU</b>\n"
+                    f"🎟 Cược: <b>{_fmt(amount)}</b>\n"
+                    f"💰 Số dư: <b>{_fmt_bal(uid, bal2)}</b>\n"
+                    "Cược Tài hay Xỉu?</blockquote>",
+                    reply_markup=_tx_kb(uid, "choice"), quote=True,
+                )
+                return
             TX_SESSIONS.pop(key, None)
-            await _play_tx(message, uid, name, sess["choice"], amount)
+            await _play_tx(client, message, uid, name, sess["choice"], amount)
         else:
             sess = BC_SESSIONS.get(key)
             if not sess:
                 await message.reply_text(bq("Ván bầu cua đã hết hạn, gõ /bc để chơi lại."), quote=True)
+                return
+            if sess.get("pending_symbol"):
+                symbol = sess["pending_symbol"]
+                if not await _bc_bet_and_roll(client, message.chat.id, uid, sess, symbol, amount):
+                    bal3, _ = await _ensure_playable(uid)
+                    await message.reply_text(
+                        bq(f"Không đủ số dư! Bạn có {_fmt_bal(uid, bal3)}, cược tối đa {_fmt_bal(uid, bal3)}."),
+                        quote=True,
+                    )
                 return
             sess["chip"] = amount
             await message.reply_text(
