@@ -714,35 +714,24 @@ async def _noitu_play(client, message: Message, uid: int, raw: str):
 
 
 # ---------------------------------------------------------------- nổ hũ
-# Guồng quay: (biểu tượng, trọng số, hệ số trả khi ra 3 con giống nhau).
-# 2 con giống nhau hoàn cược (x1). 7️⃣7️⃣7️⃣ là NỔ HŨ x1000.
-NOHU_SYMBOLS = [
-    ("🍒", 30, 3),
-    ("🍋", 25, 5),
-    ("🍇", 20, 10),
-    ("🔔", 12, 25),
-    ("⭐", 7, 50),
-    ("💎", 4, 200),
-    ("7️⃣", 2, 1000),
-]
+# Quay bằng dice 🎰 thật của Telegram: value 1-64, value-1 viết cơ số 4
+# cho 3 guồng, thứ tự biểu tượng mỗi guồng: BAR, 🍇, 🍋, 7️⃣.
+# 64 = 7️⃣7️⃣7️⃣ NỔ HŨ x1000. 2 con giống nhau hoàn cược (x1).
+NOHU_REEL = ["BAR", "🍇", "🍋", "7️⃣"]
+NOHU_MULT = {"🍋": 5, "🍇": 10, "BAR": 25, "7️⃣": 1000}
 NOHU_AMOUNTS = [5000, 50000, 500000]
+_NOHU_SPINNING = set()
 
 
-def _spin_nohu():
-    """Quay 3 guồng, trả về (danh sách biểu tượng, hệ số trả, nhãn kết quả)."""
-    pool = [sym for sym, w, _ in NOHU_SYMBOLS for _ in range(w)]
-    reels = [random.choice(pool) for _ in range(3)]
-    mult_map = {sym: m for sym, _, m in NOHU_SYMBOLS}
+def _nohu_from_value(value: int):
+    """Map dice 🎰 value 1-64 ra (3 biểu tượng, hệ số, nhãn)."""
+    v = max(1, min(64, int(value))) - 1
+    reels = [NOHU_REEL[v % 4], NOHU_REEL[(v // 4) % 4], NOHU_REEL[(v // 16) % 4]]
     if reels[0] == reels[1] == reels[2]:
-        mult = mult_map[reels[0]]
-        if reels[0] == "7️⃣":
-            label = "💥💥💥 NỔ HŨ!!! 💥💥💥"
-        elif mult >= 50:
-            label = "🎉 THẮNG LỚN!"
-        else:
-            label = "🎉 THẮNG!"
+        mult = NOHU_MULT[reels[0]]
+        label = "💥 NỔ HŨ!!! 💥" if reels[0] == "7️⃣" else "🎉 THẮNG!"
         return reels, mult, label
-    if reels[0] == reels[1] or reels[1] == reels[2] or reels[0] == reels[2]:
+    if len(set(reels)) == 2:
         return reels, 1, "😐 Hoàn cược"
     return reels, 0, "💸 Không trúng"
 
@@ -768,18 +757,22 @@ def _nohu_menu_text(uid: int, balance: int, name: str = "") -> str:
     )
 
 
-async def _play_nohu(send, uid: int, name: str, amount_txt: str):
-    """Một ván nổ hũ. send(text, reply_markup) gửi/sửa tin kết quả."""
+async def _play_nohu(client, chat_id, uid: int, name: str, amount_txt: str,
+                     send_error, reply_to=None):
+    """Một ván nổ hũ: gửi dice 🎰 quay thật, chờ xong hiện kết quả."""
+    if uid in _NOHU_SPINNING:
+        await send_error(bq("🎰 Đang quay, chờ kết quả đã!"), None)
+        return
     bal, _ = await _ensure_playable(uid)
     if amount_txt.strip().lower() in ("all", "tatca", "tất cả", "het", "hết") and bal <= 0:
-        await send(
+        await send_error(
             bq("💸 Số dư của bạn đang là <b>0</b>, không có gì để cược all."),
             None,
         )
         return
     amount = _parse_amount(amount_txt, bal)
     if amount is None:
-        await send(
+        await send_error(
             bq(
                 "Số tiền cược không hợp lệ. Dùng <code>/nohu số_tiền</code> "
                 "(vd: <code>/nohu 50k</code>) hoặc <code>/nohu all</code>."
@@ -788,10 +781,10 @@ async def _play_nohu(send, uid: int, name: str, amount_txt: str):
         )
         return
     if amount < MIN_BET and amount != bal:
-        await send(bq(f"Cược tối thiểu là <b>{_fmt(MIN_BET)}</b>."), None)
+        await send_error(bq(f"Cược tối thiểu là <b>{_fmt(MIN_BET)}</b>."), None)
         return
     if not _is_owner(uid) and amount > bal:
-        await send(
+        await send_error(
             bq(
                 f"Không đủ số dư! Bạn có {_fmt_bal(uid, bal)}, "
                 f"cược tối đa {_fmt_bal(uid, bal)}."
@@ -799,43 +792,51 @@ async def _play_nohu(send, uid: int, name: str, amount_txt: str):
             None,
         )
         return
-    await send(
-        "<blockquote expandable>🎰 <b>NỔ HŨ</b> · "
-        f"Cược: <b>{_fmt(amount)}</b>\n"
-        "🎰 ❔ ❔ ❔</blockquote>",
-        None,
-    )
-    await asyncio.sleep(1.2)
-    reels, mult, label = _spin_nohu()
-    payout = amount * mult
-    net = payout - amount
-    new = await game_db.add_balance(uid, net)
-    if mult > 1:
-        delta_txt = f"+{_fmt(net)}"
-    elif mult == 1:
-        delta_txt = "0 (hoàn cược)"
-    else:
-        delta_txt = f"-{_fmt(amount)}"
-    text = (
-        "<blockquote expandable>🎰 <b>NỔ HŨ</b>\n"
-        f"🎰 | {' | '.join(reels)} | {label}\n"
-        f"Cược: <b>{_fmt(amount)}</b> · x{mult} · Nhận: <b>{_fmt(payout)}</b> "
-        f"(<b>{delta_txt}</b>)\n"
-        f"💰 Số dư: <b>{_fmt_bal(uid, new)}</b>"
-        "</blockquote>"
-    )
-    await send(
-        text,
-        InlineKeyboardMarkup([
-            [
-                InlineKeyboardButton(
-                    f"🔄 Quay tiếp {_fmt(amount)}",
-                    callback_data=f"nohu:spin:{amount}:{uid}",
-                ),
-                InlineKeyboardButton("❌ Thoát", callback_data=f"nohu:x:{uid}"),
-            ],
-        ]),
-    )
+    _NOHU_SPINNING.add(uid)
+    try:
+        dice_msg = await client.send_dice(
+            chat_id, emoji="🎰", reply_to_message_id=reply_to
+        )
+        value = dice_msg.dice.value if dice_msg.dice else 1
+        await asyncio.sleep(3)  # chờ animation quay xong
+        reels, mult, label = _nohu_from_value(value)
+        payout = amount * mult
+        net = payout - amount
+        new = await game_db.add_balance(uid, net)
+        if mult > 1:
+            delta_txt = f"+{_fmt(net)}"
+        elif mult == 1:
+            delta_txt = "±0"
+        else:
+            delta_txt = f"-{_fmt(amount)}"
+        text = (
+            "<blockquote expandable>"
+            "🎰 <b>NỔ HŨ</b> 🎰\n"
+            "┏━━━━━━━━━━━━━┓\n"
+            f"┃  {'  ┃  '.join(reels)}  ┃\n"
+            "┗━━━━━━━━━━━━━┛\n"
+            f"{label}\n"
+            f"🎟 Cược: <b>{_fmt(amount)}</b> · Hệ số: <b>x{mult}</b>\n"
+            f"💵 Nhận: <b>{_fmt(payout)}</b> (<b>{delta_txt}</b>)\n"
+            f"💰 Số dư: <b>{_fmt_bal(uid, new)}</b>"
+            "</blockquote>"
+        )
+        await client.send_message(
+            chat_id,
+            text,
+            reply_markup=InlineKeyboardMarkup([
+                [
+                    InlineKeyboardButton(
+                        f"🔄 Quay tiếp {_fmt(amount)}",
+                        callback_data=f"nohu:spin:{amount}:{uid}",
+                    ),
+                    InlineKeyboardButton("❌ Thoát", callback_data=f"nohu:x:{uid}"),
+                ],
+            ]),
+            reply_to_message_id=dice_msg.id,
+        )
+    finally:
+        _NOHU_SPINNING.discard(uid)
 
 
 @app.on_message(filters.command(["nohu"], COMMAND_HANDLER))
@@ -851,17 +852,14 @@ async def nohu_cmd(client, message: Message):
             bq(_nohu_menu_text(uid, bal, name)), reply_markup=_nohu_kb(uid), quote=True
         )
         return
-    sent = {}
 
-    async def send(text, reply_markup):
-        if "msg" in sent:
-            await sent["msg"].edit_text(text, reply_markup=reply_markup)
-        else:
-            sent["msg"] = await message.reply_text(
-                text, reply_markup=reply_markup, quote=True
-            )
+    async def send_error(text, reply_markup):
+        await message.reply_text(text, reply_markup=reply_markup, quote=True)
 
-    await _play_nohu(send, uid, name, args[0])
+    await _play_nohu(
+        client, message.chat.id, uid, name, args[0], send_error,
+        reply_to=message.id,
+    )
 
 
 @app.on_callback_query(filters.regex(r"^nohu:"))
@@ -877,12 +875,17 @@ async def nohu_callback(client, query: CallbackQuery):
         await query.message.delete()
         return
     if action == "spin":
+        await query.answer("🎰 Đang quay...")
         pname = await _resolve_name(client, uid)
 
-        async def send(text, reply_markup):
-            await query.edit_message_text(text, reply_markup=reply_markup)
+        async def send_error(text, reply_markup):
+            await client.send_message(
+                query.message.chat.id, text, reply_markup=reply_markup
+            )
 
-        await _play_nohu(send, uid, pname, parts[2])
+        await _play_nohu(
+            client, query.message.chat.id, uid, pname, parts[2], send_error
+        )
         return
 
 # ---------------------------------------------------------------- menu / bxh / add / sodu
