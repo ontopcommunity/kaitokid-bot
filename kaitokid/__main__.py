@@ -23,6 +23,7 @@ from kaitokid.plugins import ALL_MODULES
 from kaitokid.vars import SUDO, USER_SESSION
 from utils import auto_clean
 from kaitokid.health_server import start_health_server
+from kaitokid.log_channel import log_block, send_log
 
 LOGGER = getLogger("KaitoKid")
 # Run Bot
@@ -54,6 +55,14 @@ async def start_bot():
         LOGGER.info("+===============+===============+===============+===============+")
         LOGGER.info("[INFO]: BOT STARTED AS @%s!", BOT_USERNAME)
 
+        send_log(
+            app,
+            log_block(
+                "🚀 <b>BOT ĐÃ KHỞI ĐỘNG</b>",
+                [f"🤖 Bot: @{BOT_USERNAME}", f"🧩 Số module: {len(ALL_MODULES)}"],
+            ),
+            topic="startup",
+        )
         LOGGER.info("[INFO]: SENDING ONLINE STATUS")
         for i in SUDO:
             try:

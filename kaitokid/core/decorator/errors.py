@@ -41,6 +41,7 @@ def capture_err(func):
                     ],
                     exc[-1500:],
                 ),
+                topic="error",
             )
             sent = await sender(
                 "<blockquote expandable>😭 Bot gặp lỗi khi xử lý lệnh của bạn, mình đã gửi nhật ký cho admin rồi. Xin lỗi vì sự bất tiện này...</blockquote>"

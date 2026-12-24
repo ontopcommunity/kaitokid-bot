@@ -55,7 +55,7 @@ from kaitokid.helper.functions import bq, extract_user, extract_user_and_reason
 from kaitokid.helper.http import fetch
 from kaitokid.helper.human_read import get_readable_file_size, get_readable_time
 from kaitokid.helper.localization import use_chat_lang
-from kaitokid.log_channel import log_block, send_log
+from kaitokid.log_channel import log_block, send_log, send_log_message
 from kaitokid.vars import AUTO_RESTART, COMMAND_HANDLER, LOG_CHANNEL, SUDO
 
 LOGGER = getLogger("KaitoKid")
@@ -355,11 +355,7 @@ async def ban_globally(self: Client, ctx: Message):
         "</blockquote>"
     )
     try:
-        m2 = await app.send_message(
-            LOG_CHANNEL,
-            text=bq(ban_text),
-            disable_web_page_preview=True,
-        )
+        m2 = await send_log_message(app, bq(ban_text), topic="other")
         await m.edit(
             f"Đã cấm {user_mention} toàn cầu!\nNhật ký hành động: {m2.link}",
             disable_web_page_preview=True,

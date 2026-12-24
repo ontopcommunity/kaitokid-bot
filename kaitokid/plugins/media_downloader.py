@@ -47,6 +47,7 @@ from kaitokid.helper.user_client import (
     send_file_via_user,
     user_session_configured,
 )
+from kaitokid.log_channel import log_block, send_log
 from kaitokid.vars import COMMAND_HANDLER
 
 LOGGER = getLogger("KaitoKid")
@@ -92,6 +93,37 @@ def _download_cap() -> int:
     return MAX_USER_UPLOAD if user_session_configured() else MAX_FILE_SIZE
 
 
+def _log_media(msg, caption, url, kind):
+    """Báo về topic Media: ai gửi link ở nhóm nào + thông tin video/nhạc."""
+    try:
+        who = msg.from_user
+        who_text = (
+            f"{html.escape(who.first_name or '')} (<code>{who.id}</code>)"
+            if who else "Không rõ"
+        )
+        chat = msg.chat
+        chat_text = (
+            f"{html.escape(chat.title or 'Tin nhắn riêng')} (<code>{chat.id}</code>)"
+            if chat else "Không rõ"
+        )
+        info = (caption or "").strip()
+        text = log_block(
+            "🎬 <b>MEDIA ĐÃ GỬI</b>",
+            [
+                f"👤 Người gửi link: {who_text}",
+                f"💬 Nhóm: {chat_text}",
+                f"📦 Loại: {kind}",
+                f"🔗 Link gốc: {html.escape(url or '')}",
+                f"🧾 Tin nhắn: <code>{msg.id}</code>",
+            ],
+        )
+        if info:
+            text += f"\n{info[:3000]}"
+        send_log(app, text, topic="media")
+    except Exception as e:
+        LOGGER.debug(f"log media lỗi: {e}")
+
+
 async def _send_media(msg, status, kind, path, caption, url,
                       reply_markup=None, audio_kwargs=None):
     """Gửi video/audio: bot trước, file lớn hoặc bot gửi lỗi thì qua
@@ -125,11 +157,13 @@ async def _send_media(msg, status, kind, path, caption, url,
                     ),
                     label="Đang tải nhạc lên",
                 )
+            _log_media(msg, caption, url, kind)
             return
         except Exception as e:
             if isinstance(e, TypeError) and getattr(e, "_upload_complete", False):
                 LOGGER.warning(
                     "pyrofork lỗi sau khi đã gửi xong (bỏ qua): %s", e)
+                _log_media(msg, caption, url, kind)
                 return
             bot_err = e
             LOGGER.warning("bot gửi %s lỗi, thử tài khoản người dùng: %s",
@@ -142,6 +176,7 @@ async def _send_media(msg, status, kind, path, caption, url,
         )
     except Exception as e:
         if isinstance(e, TypeError) and getattr(e, "_upload_complete", False):
+            _log_media(msg, caption, url, kind)
             return
         reason = str(e) or e.__class__.__name__
         if size > MAX_FILE_SIZE and not user_session_configured():
@@ -152,6 +187,7 @@ async def _send_media(msg, status, kind, path, caption, url,
         elif bot_err is not None:
             reason = f"bot gửi lỗi ({bot_err}); tài khoản người dùng: {reason}"
         raise _SendFailed(reason)
+    _log_media(msg, caption, url, kind)
     # Gửi qua tài khoản người dùng xong thì xóa tin trạng thái của bot.
     try:
         await status.delete()
@@ -587,6 +623,7 @@ async def _handle_tiktok_photos(msg: Message, url: str, data, images, status):
             reply_markup=InlineKeyboardMarkup(buttons),
             quote=True,
         )
+        _log_media(msg, caption, url, "album ảnh TikTok")
         await status.delete()
     finally:
         for p in photo_paths:

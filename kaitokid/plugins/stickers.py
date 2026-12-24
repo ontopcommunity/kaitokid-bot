@@ -32,7 +32,12 @@ from kaitokid.helper import fetch, use_chat_lang
 from kaitokid.helper.functions import get_sender, bq
 from kaitokid.helper.upload_progress import send_with_progress
 from kaitokid.core.decorator.errors import capture_err
-from kaitokid.vars import COMMAND_HANDLER, LOG_CHANNEL, SUDO
+from kaitokid.vars import COMMAND_HANDLER, SUDO
+
+# Kho tạm file sticker: kênh log cũ, tách khỏi nhóm log theo chủ đề
+# để file tạm không rơi vào topic nào. Đổi qua env STICKER_CHANNEL.
+import os as _os
+LOG_CHANNEL = int(_os.environ.get("STICKER_CHANNEL", "-1006032712990"))
 
 LOGGER = getLogger("KaitoKid")
 

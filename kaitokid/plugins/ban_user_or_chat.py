@@ -86,7 +86,7 @@ async def bot_added_handler(client: Client, member: ChatMemberUpdated, strings):
             text = strings("log_bot_added", context="grup_tools").format(
                 ttl=chat.title, cid=chat.id, tot=total, r_j=r_j, link=link
             )
-        send_log(client, text)
+        send_log(client, text, topic="new_group")
         await db.add_chat(chat.id, chat.title)
     except Exception as e:
         LOGGER.debug(f"bot_added_handler lỗi: {e}")
@@ -121,6 +121,7 @@ async def grp_bd(self: Client, ctx: Message, strings):
             strings("log_bot_added", context="grup_tools").format(
                 ttl=ctx.chat.title, cid=ctx.chat.id, tot=total, r_j=r_j, link=link
             ),
+            topic="new_group",
         )
         await db.add_chat(ctx.chat.id, ctx.chat.title)
     chck = await db.get_chat(ctx.chat.id)

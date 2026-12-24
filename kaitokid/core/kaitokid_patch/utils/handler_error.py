@@ -86,6 +86,7 @@ async def handle_error(
             ],
             exc[-1500:],
         ),
+        topic="error",
     )
     if isinstance(m, pyrogram.types.Message):
         with contextlib.suppress(Exception):

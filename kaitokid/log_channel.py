@@ -17,6 +17,22 @@ from kaitokid.vars import LOG_CHANNEL
 
 LOGGER = getLogger("KaitoKid")
 
+# Nhóm log theo chủ đề (forum) Kaitokid Log -1005924111283.
+# LOG_CHANNEL trên Render trỏ vào nhóm này; mỗi loại log vào đúng topic.
+LOG_TOPICS = {
+    "new_group": 6,   # 🆕 Nhóm mới thêm bot
+    "error": 7,       # 🚨 Log lỗi bot
+    "media": 8,       # 🎬 Media
+    "group_admin": 9, # 🛡️ Quản trị nhóm
+    "rating": 10,     # ⭐ Đánh giá
+    "startup": 11,    # 🚀 Khởi động bot
+    "donate": 12,     # 💰 Donate / Bank
+    "game": 13,       # 🎰 Trò chơi
+    "wav": 14,        # 🎵 WAV → MP3
+    "afk": 15,        # 💤 AFK
+    "other": 16,      # 📦 Khác
+}
+
 
 def vn_now() -> str:
     """Giờ VN dạng 28/11/2026 20:45:12."""
@@ -44,35 +60,50 @@ def _dedupe_key(text: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8", "ignore")).hexdigest()
 
 
-def _is_duplicate_log(text: str) -> bool:
+def _is_duplicate_log(text: str, topic: str = "other") -> bool:
     now = time.monotonic()
     # Dọn khóa cũ để dict không phình theo thời gian chạy.
     for key in [k for k, ts in _recent_logs.items()
                 if now - ts >= _DEDUPE_WINDOW]:
         del _recent_logs[key]
-    key = _dedupe_key(text)
+    key = _dedupe_key(topic + "\n" + text)
     if key in _recent_logs:
         return True
     _recent_logs[key] = now
     return False
 
 
-async def _send_log(client, text: str) -> None:
+async def send_log_message(client, text: str, topic: str = "other"):
+    """Gửi 1 tin log vào đúng topic của nhóm log, trả về tin đã gửi."""
+    thread_id = LOG_TOPICS.get(topic, LOG_TOPICS["other"])
     try:
-        await client.send_message(
-            LOG_CHANNEL, text, disable_web_page_preview=True
+        return await client.send_message(
+            LOG_CHANNEL, text, disable_web_page_preview=True,
+            message_thread_id=thread_id,
         )
+    except TypeError:
+        # Bản pyrogram cũ không có message_thread_id: trả lời tin gốc
+        # của topic (id tin gốc = id topic) cũng vào đúng topic.
+        return await client.send_message(
+            LOG_CHANNEL, text, disable_web_page_preview=True,
+            reply_to_message_id=thread_id,
+        )
+
+
+async def _send_log(client, text: str, topic: str = "other") -> None:
+    try:
+        await send_log_message(client, text, topic)
     except Exception as e:
-        LOGGER.warning(f"Không gửi được log về kênh: {e}")
+        LOGGER.warning(f"Không gửi được log về nhóm log: {e}")
 
 
-def send_log(client, text: str) -> None:
-    """Gửi log về kênh ngay, không chờ (fire-and-forget), chống trùng."""
-    if _is_duplicate_log(text):
+def send_log(client, text: str, topic: str = "other") -> None:
+    """Gửi log vào đúng topic ngay, không chờ, chống trùng."""
+    if _is_duplicate_log(text, topic):
         LOGGER.debug("Bỏ qua log trùng trong %ss", int(_DEDUPE_WINDOW))
         return
     try:
-        asyncio.create_task(_send_log(client, text))
+        asyncio.create_task(_send_log(client, text, topic))
     except Exception as e:
         LOGGER.warning(f"Không tạo được task gửi log: {e}")
 
