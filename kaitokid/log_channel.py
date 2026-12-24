@@ -94,7 +94,15 @@ async def _send_log(client, text: str, topic: str = "other") -> None:
     try:
         await send_log_message(client, text, topic)
     except Exception as e:
-        LOGGER.warning(f"Không gửi được log về nhóm log: {e}")
+        # Bot mới khởi động chưa có peer của nhóm log trong cache:
+        # quét dialogs để nạp peer rồi gửi lại đúng 1 lần.
+        try:
+            async for dialog in client.get_dialogs():
+                if dialog.chat and dialog.chat.id == LOG_CHANNEL:
+                    break
+            await send_log_message(client, text, topic)
+        except Exception as e2:
+            LOGGER.warning(f"Không gửi được log về nhóm log: {e} / {e2}")
 
 
 def send_log(client, text: str, topic: str = "other") -> None:
