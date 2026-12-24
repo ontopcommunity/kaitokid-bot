@@ -7,6 +7,9 @@ asyncio.create_task: lệnh trả lời người dùng ngay, log bay về kênh
 ngay sau đó. Lỗi gửi log không bao giờ làm hỏng handler.
 """
 import asyncio
+import hashlib
+import re
+import time
 from datetime import datetime, timezone
 from logging import getLogger
 
@@ -27,6 +30,33 @@ def vn_now() -> str:
     return datetime.now(tz).strftime("%d/%m/%Y %H:%M:%S")
 
 
+# Chống lặp tin log: cùng một nội dung (bỏ dòng giờ VN, vì giờ đổi theo
+# giây nên hai tin giống hệt nhau vẫn khác chuỗi) chỉ gửi 1 lần trong
+# cửa sổ này. Lặp thường do một lỗi bị hai lớp decorator cùng ghi log,
+# hoặc handler chạy trùng; dedupe ở đây chặn mọi đường gửi.
+_DEDUPE_WINDOW = 60.0
+_recent_logs: dict[str, float] = {}
+
+
+def _dedupe_key(text: str) -> str:
+    normalized = re.sub(r"🕐[^<\n]*", "", text)
+    normalized = re.sub(r"\s+", " ", normalized).strip()
+    return hashlib.sha256(normalized.encode("utf-8", "ignore")).hexdigest()
+
+
+def _is_duplicate_log(text: str) -> bool:
+    now = time.monotonic()
+    # Dọn khóa cũ để dict không phình theo thời gian chạy.
+    for key in [k for k, ts in _recent_logs.items()
+                if now - ts >= _DEDUPE_WINDOW]:
+        del _recent_logs[key]
+    key = _dedupe_key(text)
+    if key in _recent_logs:
+        return True
+    _recent_logs[key] = now
+    return False
+
+
 async def _send_log(client, text: str) -> None:
     try:
         await client.send_message(
@@ -37,7 +67,10 @@ async def _send_log(client, text: str) -> None:
 
 
 def send_log(client, text: str) -> None:
-    """Gửi log về kênh ngay, không chờ (fire-and-forget)."""
+    """Gửi log về kênh ngay, không chờ (fire-and-forget), chống trùng."""
+    if _is_duplicate_log(text):
+        LOGGER.debug("Bỏ qua log trùng trong %ss", int(_DEDUPE_WINDOW))
+        return
     try:
         asyncio.create_task(_send_log(client, text))
     except Exception as e:

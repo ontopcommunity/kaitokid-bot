@@ -68,7 +68,20 @@ async def send_with_progress(status_msg, send_fn, label="Đang tải lên"):
 
     poller = asyncio.create_task(_poller(state, status_msg, label))
     try:
-        sent = await send_fn(_prog)
+        try:
+            sent = await send_fn(_prog)
+        except BaseException as e:
+            # Gắn cờ upload đã đạt 100% hay chưa lên exception: pyrofork
+            # có lỗi ném TypeError SAU KHI file đã gửi xong (vd bug
+            # topics của send_media_group). Nơi gọi dựa vào cờ này để
+            # không báo nhầm "không gửi được" khi file đã tới nơi.
+            try:
+                e._upload_complete = bool(
+                    state["total"] > 0 and state["current"] >= state["total"]
+                )
+            except Exception:
+                pass
+            raise
         # Dung poller truoc khi hien 100% cuoi de tranh 2 cho cung edit.
         poller.cancel()
         try:

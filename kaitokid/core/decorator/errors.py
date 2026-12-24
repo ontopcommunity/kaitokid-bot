@@ -48,6 +48,11 @@ def capture_err(func):
             if sent:
                 # Tin lỗi tự xóa sau 2 phút (cho mọi người).
                 delete_after(client, sent.chat.id, sent.id)
-            raise err
+            # Đã ghi log + báo người dùng ở đây rồi. Đánh dấu và KHÔNG
+            # raise lại: raise sẽ khiến lớp decorator ngoài
+            # (handle_error) ghi log + báo lỗi lần thứ hai, làm kênh
+            # log bị lặp tin và người dùng nhận hai tin xin lỗi.
+            err._kaitokid_logged = True
+            return None
 
     return capture

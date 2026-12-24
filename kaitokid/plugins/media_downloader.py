@@ -42,6 +42,11 @@ from kaitokid.core.decorator.errors import capture_err
 from kaitokid.helper.functions import bq
 from kaitokid.helper.image_cards import make_info_card
 from kaitokid.helper.upload_progress import send_with_progress
+from kaitokid.helper.user_client import (
+    MAX_USER_UPLOAD,
+    send_file_via_user,
+    user_session_configured,
+)
 from kaitokid.vars import COMMAND_HANDLER
 
 LOGGER = getLogger("KaitoKid")
@@ -71,6 +76,87 @@ STUDIOINTERNET_API = "https://superinternetapi.vercel.app/api"
 
 # Telegram Bot API giới hạn file gửi 50MB, để dư 2MB.
 MAX_FILE_SIZE = 48 * 1024 * 1024
+
+
+class _SendFailed(Exception):
+    """Đã tải được file nhưng gửi không được (khác lỗi tải/API).
+
+    Nơi gọi báo đúng là lỗi gửi + nguyên nhân + link gốc dự phòng,
+    không báo nhầm thành video bị xóa/không lấy được.
+    """
+
+
+def _download_cap() -> int:
+    """Trần dung lượng tải về: có session tài khoản người dùng thì
+    gửi được file lớn qua tài khoản đó nên cho tải lớn hơn."""
+    return MAX_USER_UPLOAD if user_session_configured() else MAX_FILE_SIZE
+
+
+async def _send_media(msg, status, kind, path, caption, url,
+                      reply_markup=None, audio_kwargs=None):
+    """Gửi video/audio: bot trước, file lớn hoặc bot gửi lỗi thì qua
+    tài khoản người dùng. Chỉ raise _SendFailed khi thật sự không
+    gửi được bằng cả hai đường; file đã gửi xong mà pyrofork ném lỗi
+    sau đó thì coi như thành công, không báo nhầm.
+    """
+    size = os.path.getsize(path) if path and os.path.exists(path) else 0
+    bot_err = None
+    if size <= MAX_FILE_SIZE:
+        try:
+            if kind == "video":
+                await send_with_progress(
+                    status,
+                    lambda p: msg.reply_video(
+                        video=str(path), caption=caption,
+                        parse_mode=enums.ParseMode.HTML,
+                        reply_markup=reply_markup, quote=True, progress=p,
+                    ),
+                    label="Đang tải video lên",
+                )
+            else:
+                kw = dict(audio_kwargs or {})
+                await send_with_progress(
+                    status,
+                    lambda p: msg.reply_audio(
+                        audio=str(path), caption=caption,
+                        parse_mode=enums.ParseMode.HTML,
+                        reply_markup=reply_markup, quote=True, progress=p,
+                        **kw,
+                    ),
+                    label="Đang tải nhạc lên",
+                )
+            return
+        except Exception as e:
+            if isinstance(e, TypeError) and getattr(e, "_upload_complete", False):
+                LOGGER.warning(
+                    "pyrofork lỗi sau khi đã gửi xong (bỏ qua): %s", e)
+                return
+            bot_err = e
+            LOGGER.warning("bot gửi %s lỗi, thử tài khoản người dùng: %s",
+                           kind, e)
+    # File > 48MB hoặc bot gửi lỗi: đường tài khoản người dùng.
+    try:
+        await send_file_via_user(
+            msg.chat.id, str(path), kind=kind, caption=caption,
+            parse_mode=enums.ParseMode.HTML,
+        )
+    except Exception as e:
+        if isinstance(e, TypeError) and getattr(e, "_upload_complete", False):
+            return
+        reason = str(e) or e.__class__.__name__
+        if size > MAX_FILE_SIZE and not user_session_configured():
+            reason = (
+                f"file {size // (1024 * 1024)}MB vượt giới hạn 48MB của "
+                "bot và chưa gắn session tài khoản người dùng"
+            )
+        elif bot_err is not None:
+            reason = f"bot gửi lỗi ({bot_err}); tài khoản người dùng: {reason}"
+        raise _SendFailed(reason)
+    # Gửi qua tài khoản người dùng xong thì xóa tin trạng thái của bot.
+    try:
+        await status.delete()
+    except Exception:
+        pass
 
 UA = {
     "User-Agent": (
@@ -204,7 +290,7 @@ async def _post_json(session, url, payload, timeout=60):
         return data
 
 
-async def _download_file(session, url, dest: Path, timeout=300):
+async def _download_file(session, url, dest: Path, timeout=300, max_size=None):
     """Tải file trực tiếp về dest, trả về kích thước bytes."""
     async with session.get(
         url, headers=UA, timeout=aiohttp.ClientTimeout(total=timeout)
@@ -216,8 +302,10 @@ async def _download_file(session, url, dest: Path, timeout=300):
             async for chunk in resp.content.iter_chunked(512 * 1024):
                 f.write(chunk)
                 size += len(chunk)
-                if size > MAX_FILE_SIZE:
-                    raise RuntimeError("File quá lớn (>48MB)")
+                cap = max_size if max_size is not None else _download_cap()
+                if size > cap:
+                    raise RuntimeError(
+                        f"File quá lớn (>{cap // (1024 * 1024)}MB)")
         return size
 
 
@@ -232,7 +320,7 @@ def _ytdlp_download(url, outtmpl, audio_only=False):
             "quiet": True,
             "no_warnings": True,
             "noplaylist": True,
-            "max_filesize": MAX_FILE_SIZE,
+            "max_filesize": _download_cap(),
             "postprocessors": [],
         }
     else:
@@ -243,7 +331,7 @@ def _ytdlp_download(url, outtmpl, audio_only=False):
             "quiet": True,
             "no_warnings": True,
             "noplaylist": True,
-            "max_filesize": MAX_FILE_SIZE,
+            "max_filesize": _download_cap(),
         }
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
@@ -347,21 +435,15 @@ async def _handle_soundcloud(msg: Message, url: str):
         kb = _open_link_kb(permalink)
 
         if audio_path and os.path.exists(audio_path) and os.path.getsize(audio_path) > 0:
-            await send_with_progress(
-                status,
-                lambda p: msg.reply_audio(
-                    audio=audio_path,
-                    caption=caption,
-                    parse_mode=enums.ParseMode.HTML,
-                    title=title,
-                    performer=author,
-                    duration=duration_sec or None,
-                    thumb=str(thumb_path) if thumb_path else None,
-                    reply_markup=kb,
-                    quote=True,
-                    progress=p,
-                ),
-                label="Đang tải nhạc lên",
+            await _send_media(
+                msg, status, "audio", audio_path, caption, permalink,
+                reply_markup=kb,
+                audio_kwargs={
+                    "title": title,
+                    "performer": author,
+                    "duration": duration_sec or None,
+                    "thumb": str(thumb_path) if thumb_path else None,
+                },
             )
         else:
             # Không tải được file thì vẫn gửi info + nút mở link.
@@ -373,6 +455,16 @@ async def _handle_soundcloud(msg: Message, url: str):
                 disable_web_page_preview=False,
             )
             await status.delete()
+    except _SendFailed as e:
+        LOGGER.warning("SoundCloud gửi file lỗi: %s", e)
+        err_msg = bq(
+            "❌ Tải được nhạc nhưng gửi file không được.\n"
+            f"Lý do: {_esc(str(e))}\n🔗 Link gốc: {_esc(url)}"
+        )
+        try:
+            await msg.reply_text(err_msg, quote=True)
+        except Exception:
+            pass
     except Exception:
         LOGGER.exception("SoundCloud handler error")
         # Không lộ lỗi API thô cho người dùng.
@@ -564,28 +656,34 @@ async def _handle_tiktok_video(msg: Message, url: str):
             + "📥 Nguồn: TikTok"
             + "</blockquote>"
         )
-        await send_with_progress(
-            status,
-            lambda p: msg.reply_video(
-                video=str(video_path),
-                caption=caption,
-                parse_mode=enums.ParseMode.HTML,
-                reply_markup=_open_link_kb(url),
-                quote=True,
-                progress=p,
-            ),
-            label="Đang tải video lên",
+        await _send_media(
+            msg, status, "video", video_path, caption, url,
+            reply_markup=_open_link_kb(url),
         )
+    except _SendFailed as e:
+        # Tải được rồi, chỉ gửi không được: báo đúng, kèm link gốc.
+        LOGGER.warning("TikTok gửi video lỗi: %s", e)
+        err_msg = bq(
+            "❌ Tải được video nhưng gửi file không được.\n"
+            f"Lý do: {_esc(str(e))}\n🔗 Link gốc: {_esc(url)}"
+        )
+        try:
+            await msg.reply_text(err_msg, quote=True)
+        except Exception:
+            pass
     except Exception as e:
         LOGGER.exception("TikTok video handler error")
-        # Không lộ lỗi API thô (vd: "API lỗi 500") cho người dùng.
+        # Phân loại theo tiền tố lỗi thật, không bắt chuỗi con kiểu
+        # "500" (dễ dính số khác rồi báo nhầm video đã bị xóa).
         err = str(e)
-        if "API lỗi" in err or "500" in err or "502" in err or "503" in err:
+        if err.startswith("API lỗi") or err.startswith("Tải file lỗi"):
             err_msg = bq("❌ Ko lấy đc video hoặc video đã bị xoá.")
-        elif "quá lớn" in err or "File quá lớn" in err:
-            err_msg = bq("❌ Video quá lớn, bot không gửi được (giới hạn 48MB).")
-        elif "Tải file lỗi" in err:
-            err_msg = bq("❌ Ko lấy đc video hoặc video đã bị xoá.")
+        elif err.startswith("File quá lớn"):
+            err_msg = bq(
+                "❌ Video quá lớn, bot không gửi được. "
+                + ("Gắn session tài khoản người dùng thì gửi được file lớn hơn."
+                   if not user_session_configured() else "Thử lại sau nhé.")
+            )
         else:
             err_msg = bq("❌ Không lấy được video này, thử lại sau nhé.")
         try:
@@ -902,18 +1000,22 @@ async def _handle_studiointernet(msg: Message, url: str):
             + f"📥 Nguồn: {_esc(source)}"
             + "</blockquote>"
         )
-        await send_with_progress(
-            status,
-            lambda p: msg.reply_video(
-                video=str(video_path),
-                caption=caption,
-                parse_mode=enums.ParseMode.HTML,
-                reply_markup=_open_link_kb(url),
-                quote=True,
-                progress=p,
-            ),
-            label="Đang tải video lên",
+        await _send_media(
+            msg, status, "video", video_path, caption, url,
+            reply_markup=_open_link_kb(url),
         )
+    except _SendFailed as e:
+        # Đã tải được video, chỉ gửi lỗi: KHÔNG fallback yt-dlp (sẽ
+        # tải/gửi trùng và báo nhầm), báo đúng lỗi gửi + link gốc.
+        LOGGER.warning("studiointernet gửi video lỗi: %s", e)
+        try:
+            await msg.reply_text(
+                bq("❌ Tải được video nhưng gửi file không được.\n"
+                   f"Lý do: {_esc(str(e))}\n🔗 Link gốc: {_esc(url)}"),
+                quote=True,
+            )
+        except Exception:
+            pass
     except Exception as e:
         LOGGER.warning("studiointernet fail, fallback yt-dlp: %s", e)
         try:
@@ -959,18 +1061,20 @@ async def _handle_generic_video(msg: Message, url: str):
             + f"📥 Nguồn: {_esc(host)}"
             + "</blockquote>"
         )
-        await send_with_progress(
-            status,
-            lambda p: msg.reply_video(
-                video=video_path,
-                caption=caption,
-                parse_mode=enums.ParseMode.HTML,
-                reply_markup=_open_link_kb(url),
-                quote=True,
-                progress=p,
-            ),
-            label="Đang tải video lên",
+        await _send_media(
+            msg, status, "video", video_path, caption, url,
+            reply_markup=_open_link_kb(url),
         )
+    except _SendFailed as e:
+        LOGGER.warning("Generic gửi video lỗi: %s", e)
+        try:
+            await msg.reply_text(
+                bq("❌ Tải được video nhưng gửi file không được.\n"
+                   f"Lý do: {_esc(str(e))}\n🔗 Link gốc: {_esc(url)}"),
+                quote=True,
+            )
+        except Exception:
+            pass
     except Exception as e:
         LOGGER.exception("Generic video handler error")
         err = str(e)

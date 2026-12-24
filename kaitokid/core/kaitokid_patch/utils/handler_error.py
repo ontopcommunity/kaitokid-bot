@@ -51,6 +51,10 @@ async def handle_error(
     """
     exc = traceback.format_exc()
     LOGGER.error(exc)
+    # Lỗi đã được capture_err ghi log + báo người dùng rồi thì thôi,
+    # tránh gửi log/tin xin lỗi trùng lần hai.
+    if getattr(_, "_kaitokid_logged", False):
+        return True
     # Log về kênh ngay bằng text (không ghi file, không upload, không
     # tải ảnh ngoài) để không làm chậm lệnh đang chạy.
     if isinstance(m, pyrogram.types.CallbackQuery):

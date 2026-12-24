@@ -11,6 +11,7 @@ from pyrogram.types import Message
 from kaitokid import app
 from kaitokid.core.decorator.permissions import require_admin
 from kaitokid.helper.functions import bq
+from kaitokid.helper.user_client import get_user_client
 from kaitokid.vars import API_HASH, API_ID, COMMAND_HANDLER
 from database.wavmp3_db import is_wavmp3_enabled, set_wavmp3, toggle_wavmp3
 
@@ -43,11 +44,10 @@ MAX_BOT_UPLOAD = 50 * 1024 * 1024
 # Qua tài khoản người dùng (MTProto) tải được tới 2GB; giới hạn ở 1GB.
 MAX_WAV_SIZE_USER = 1024 * 1024 * 1024
 _WAV_MIMES = {"audio/wav", "audio/x-wav", "audio/vnd.wave", "audio/wave"}
-_USER_SESSION = os.environ.get("WAVMP3_USER_SESSION", "").strip()
-
-_user_client = None
-_user_client_ok = False
-_user_client_tried = False
+_USER_SESSION = (
+    os.environ.get("WAVMP3_USER_SESSION", "").strip()
+    or os.environ.get("USER_SESSION", "").strip()
+)
 
 
 def _fmt_size(n: int) -> str:
@@ -150,36 +150,12 @@ async def _delete_later(msg, delay: int):
 
 
 async def _get_user_client():
-    """Client MTProto (tài khoản người dùng) để tải/gửi file lớn.
-    Cần biến WAVMP3_USER_SESSION (session string Pyrogram). Trả None
-    nếu chưa cấu hình hoặc session lỗi."""
-    global _user_client, _user_client_ok, _user_client_tried
-    if _user_client_ok and _user_client is not None:
-        return _user_client
-    if _user_client_tried:
-        return None
-    _user_client_tried = True
-    if not _USER_SESSION:
-        return None
-    try:
-        from pyrogram import Client
+    """Client tài khoản người dùng dùng chung (helper.user_client).
 
-        uc = Client(
-            "wavmp3_user",
-            api_id=API_ID,
-            api_hash=API_HASH,
-            session_string=_USER_SESSION,
-            no_updates=True,
-        )
-        await uc.start()
-        me = await uc.get_me()
-        LOGGER.info("wavmp3 user client started as %s", getattr(me, "id", "?"))
-        _user_client = uc
-        _user_client_ok = True
-        return uc
-    except Exception as e:
-        LOGGER.warning("wavmp3 user client start failed: %s", e)
-        return None
+    Đọc WAVMP3_USER_SESSION hoặc USER_SESSION; session lỗi có cooldown
+    thử lại 5 phút, không khóa vĩnh viễn như bản cũ.
+    """
+    return await get_user_client()
 
 
 @app.on_message(filters.command(["wavmp3"], COMMAND_HANDLER))
@@ -265,6 +241,7 @@ async def wav_to_mp3_handler(_, message: Message):
     except Exception:
         status_msg = None
     status = _Status(status_msg)
+    stage = "tải file WAV"
 
     try:
         # --- tải file (kèm % tiến độ) ---
@@ -286,6 +263,7 @@ async def wav_to_mp3_handler(_, message: Message):
             return
 
         # --- chuyển sang MP3 ---
+        stage = "chuyển sang MP3"
         await status.set("⏳ Đang chuyển sang MP3...", force=True)
         proc = await asyncio.create_subprocess_exec(
             _ffmpeg_exe(),
@@ -307,16 +285,31 @@ async def wav_to_mp3_handler(_, message: Message):
             return
 
         # --- gửi file MP3 (kèm % tiến độ) ---
+        stage = "gửi file MP3"
         out_name = _base_name(message) + ".mp3"
         mp3_size = os.path.getsize(mp3_path)
         prog2 = _Progress(status, "Đang gửi file MP3")
         if mp3_size <= MAX_BOT_UPLOAD:
-            await message.reply_audio(
-                audio=mp3_path,
-                file_name=out_name,
-                quote=True,
-                progress=prog2.cb,
-            )
+            try:
+                await message.reply_audio(
+                    audio=mp3_path,
+                    file_name=out_name,
+                    quote=True,
+                    progress=prog2.cb,
+                )
+            except Exception as bot_err:
+                # Bot gửi lỗi thì thử tài khoản người dùng trước khi
+                # báo lỗi; chỉ báo khi cả hai đường đều không gửi được.
+                uc = await _get_user_client()
+                if uc is None:
+                    raise RuntimeError(
+                        f"bot gửi lỗi ({bot_err}) và chưa gắn session "
+                        "tài khoản người dùng để gửi dự phòng"
+                    )
+                await uc.send_audio(
+                    message.chat.id, mp3_path, file_name=out_name,
+                    progress=prog2.cb,
+                )
             await status.delete()
         else:
             uc = await _get_user_client()
@@ -336,8 +329,11 @@ async def wav_to_mp3_handler(_, message: Message):
             if status_msg is not None:
                 asyncio.create_task(_delete_later(status_msg, 10))
     except Exception as e:
-        LOGGER.warning("wav->mp3 handler error: %s", e)
-        await status.set("❌ Không chuyển được file WAV này sang MP3.", force=True)
+        # Báo đúng giai đoạn lỗi: lỗi gửi không báo thành lỗi chuyển.
+        LOGGER.warning("wav->mp3 lỗi ở giai đoạn %s: %s", stage, e)
+        await status.set(
+            f"❌ Lỗi khi {stage}: {e}", force=True
+        )
     finally:
         for p in (wav_path, mp3_path):
             try:
