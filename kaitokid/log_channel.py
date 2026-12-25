@@ -56,6 +56,10 @@ _recent_logs: dict[str, float] = {}
 
 def _dedupe_key(text: str) -> str:
     normalized = re.sub(r"🕐[^<\n]*", "", text)
+    # Link mời xuất mới mỗi lần gọi export_chat_invite_link nên cùng một
+    # sự kiện "bot vào nhóm mới" bị log 3 lần với 3 link khác nhau
+    # (25/12 21:19). Bỏ link mời khỏi khóa để dedupe nhận ra là trùng.
+    normalized = re.sub(r"https?://t\.me/(\+|joinchat/)[\w-]+", "t.me/+...", normalized)
     normalized = re.sub(r"\s+", " ", normalized).strip()
     return hashlib.sha256(normalized.encode("utf-8", "ignore")).hexdigest()
 

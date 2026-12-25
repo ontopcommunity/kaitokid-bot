@@ -125,6 +125,15 @@ class _Progress:
         self.stage = stage
         self.last_edit = 0.0
         self.last_pct = -1
+        # Callback tiến độ có thể được gọi từ thread khác (không có
+        # running loop): asyncio.create_task ở đó vỡ RuntimeError và
+        # coroutine status.set không ai await (RuntimeWarning 25/12
+        # 21:20). Giữ loop lúc tạo (trong handler async) để lên lịch
+        # thread-safe.
+        try:
+            self.loop = asyncio.get_running_loop()
+        except RuntimeError:
+            self.loop = None
 
     def cb(self, current, total):
         pct = int(current * 100 / total) if total else 0
@@ -135,10 +144,12 @@ class _Progress:
             return
         self.last_pct = pct
         self.last_edit = now
-        try:
-            asyncio.create_task(self.status.set(f"⏳ {self.stage}... {pct}%"))
-        except RuntimeError:
-            pass
+        if self.loop is None or self.loop.is_closed():
+            return
+        text = f"⏳ {self.stage}... {pct}%"
+        self.loop.call_soon_threadsafe(
+            lambda: asyncio.create_task(self.status.set(text))
+        )
 
 
 async def _delete_later(msg, delay: int):

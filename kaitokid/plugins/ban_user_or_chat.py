@@ -22,6 +22,12 @@ from kaitokid.helper.functions import bq
 
 LOGGER = getLogger("KaitoKid")
 
+# Chống race log "nhóm mới": bot_added_handler và grp_bd cùng thấy chat
+# chưa có trong DB (add_chat chạy sau khi lấy link/đếm thành viên) nên
+# log trùng nhiều lần cùng lúc (25/12 21:19 log 3 lần). Claim chat_id
+# ngay khi bắt đầu log, handler còn lại thấy claim thì bỏ qua.
+_new_group_logging: set[int] = set()
+
 
 async def _resolve_chat_link(client: Client, chat) -> str:
     """Lấy link nhóm/kênh để ghi vào log khi bot được thêm vào.
@@ -72,6 +78,9 @@ async def bot_added_handler(client: Client, member: ChatMemberUpdated, strings):
         chat = member.chat
         if await db.is_chat_exist(chat.id):
             return  # Đã log rồi (grp_bd log trước)
+        if chat.id in _new_group_logging:
+            return  # Handler khác đang log nhóm này
+        _new_group_logging.add(chat.id)
         link = await _resolve_chat_link(client, chat)
         try:
             total = await client.get_chat_members_count(chat.id)
@@ -109,7 +118,8 @@ async def ban_reply(_, ctx: Message):
 async def grp_bd(self: Client, ctx: Message, strings):
     if not ctx.from_user:
         return
-    if not await db.is_chat_exist(ctx.chat.id):
+    if not await db.is_chat_exist(ctx.chat.id) and ctx.chat.id not in _new_group_logging:
+        _new_group_logging.add(ctx.chat.id)
         try:
             total = await self.get_chat_members_count(ctx.chat.id)
         except ChannelPrivate:
