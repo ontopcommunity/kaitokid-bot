@@ -142,6 +142,14 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
                 quote=True,
                 reply_markup=InlineKeyboardMarkup(gen_button),
             )
+        if not 0 < api_id <= 2147483647:
+            # API_ID that chi vai trieu; so 11 chu so kieu SDT lam Telethon
+            # vo struct.error khi connect (log 25/12 20:53). Chan som.
+            return await api_id_msg.reply(
+                bq("**API_ID** không hợp lệ (đừng nhập số điện thoại vào đây), hãy tạo phiên lại từ đầu."),
+                quote=True,
+                reply_markup=InlineKeyboardMarkup(gen_button),
+            )
         api_hash_msg = await msg.chat.ask(
             "» Now please send your **API_HASH** to continue.", filters=filters.text
         )
@@ -157,8 +165,14 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
     phone_number_msg = await msg.chat.ask(t, filters=filters.text)
     if await is_batal(phone_number_msg):
         return
-    phone_number = phone_number_msg.text
+    phone_number = (phone_number_msg.text or "").strip()
     await phone_number_msg.delete()
+    if not phone_number or phone_number == "/skip":
+        # phone rong/None tung lam send_code_request vo TypeError (log 25/12 20:52)
+        return await msg.reply(
+            bq("**PHONE_NUMBER/BOT_TOKEN** trống, hãy tạo phiên lại từ đầu."),
+            reply_markup=InlineKeyboardMarkup(gen_button),
+        )
     if not is_bot:
         await msg.reply(bq("» Trying to send OTP at the given number..."))
     else:
@@ -175,7 +189,18 @@ async def generate_session(bot, msg, telethon=False, is_bot: bool = False):
         )
     else:
         client = Client(name="user", api_id=api_id, api_hash=api_hash, in_memory=True)
-    await client.connect()
+    try:
+        await client.connect()
+    except Exception:
+        LOGGER.error(traceback.format_exc())
+        try:
+            await client.disconnect()
+        except Exception:
+            pass
+        return await msg.reply(
+            bq("» Không kết nối được Telegram với **API_ID/API_HASH** đã nhập, hãy kiểm tra lại rồi tạo phiên lại từ đầu."),
+            reply_markup=InlineKeyboardMarkup(gen_button),
+        )
     try:
         code = None
         if not is_bot:
