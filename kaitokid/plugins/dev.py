@@ -767,6 +767,7 @@ async def thongbao(_, message: Message):
         )
 
     sent = failed = 0
+    first_error = ""
     for row in rows:
         chat_id = row.get("id")
         if chat_id == LOG_CHANNEL:
@@ -783,8 +784,11 @@ async def thongbao(_, message: Message):
                 break
             except FloodWait as e:
                 await asyncio.sleep(min(int(getattr(e, "value", 5)) + 1, 120))
-            except Exception:
+            except Exception as e:
                 failed += 1
+                LOGGER.exception(f"thongbao gửi lỗi tới {chat_id}: {e}")
+                if not first_error:
+                    first_error = f"{type(e).__name__}: {e}"
                 break
         else:
             failed += 1
@@ -798,6 +802,8 @@ async def thongbao(_, message: Message):
     done = f"📣 Đã gửi thông báo tới {sent}/{sent + failed} nhóm."
     if failed:
         done += f" ({failed} nhóm gửi lỗi.)"
+        if first_error:
+            done += f"\nLỗi đầu tiên: {first_error[:200]}"
     await msg.edit_text(bq(done))
     send_log(
         app,
