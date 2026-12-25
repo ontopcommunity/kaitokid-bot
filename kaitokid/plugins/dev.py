@@ -73,7 +73,7 @@ __HELP__ = """
 /ungban [chat id] - Bỏ cấm người dùng trên toàn bộ nhóm  
 /listgroup - Liệt kê tất cả nhóm có bot (tên, id, link, số member)  
 /group [id nhóm hoặc @username] - Xem thông tin + quyền bot của 1 nhóm/kênh  
-/thongbao [nội dung] - Gửi thông báo update tới toàn bộ nhóm có bot  
+/thongbao [nội dung] - Thông báo toàn nhóm, kèm ảnh/file (caption lệnh hoặc reply tin), giữ nguyên định dạng chữ  
 /restart - Cập nhật và khởi động lại bot  
 
 **Dành cho người dùng công khai**
@@ -577,37 +577,187 @@ async def group_info(_, message: Message):
     await message.reply(bq(info + "\n\n" + perms))
 
 
+def _utf16_len(text: str) -> int:
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _shift_entities(entities, cut: int):
+    """Dời entities sau khi cắt tiền tố lệnh, giữ nguyên định dạng từng chữ.
+
+    Offset/length của Telegram tính theo đơn vị UTF-16. Entity nào nằm
+    trong phần bị cắt (vd bot_command) thì bỏ, entity vắt qua điểm cắt
+    thì thu ngắn lại.
+    """
+    from pyrogram.types import MessageEntity
+
+    out = []
+    for e in entities or []:
+        start, length = e.offset, e.length
+        if start + length <= cut:
+            continue
+        if start < cut:
+            length -= cut - start
+            start = cut
+        out.append(
+            MessageEntity(
+                type=e.type,
+                offset=start - cut,
+                length=length,
+                url=getattr(e, "url", None),
+                user=getattr(e, "user", None),
+                language=getattr(e, "language", None),
+                custom_emoji_id=getattr(e, "custom_emoji_id", None),
+                collapsed=getattr(e, "collapsed", None),
+            )
+        )
+    return out
+
+
+async def _thongbao_text(message: Message):
+    """Lấy nội dung sau /thongbao kèm định dạng.
+
+    - Chữ Minh đã định dạng sẵn trong Telegram (đậm/nghiêng/gạch chân/
+      gạch ngang/code/spoiler/link/trích dẫn/custom emoji): giữ nguyên
+      entities từng đoạn.
+    - Chưa định dạng mà gõ dấu: **đậm** __nghiêng__ --gạch chân--
+      ~~gạch ngang~~ `code` ||spoiler|| [chữ](link), dòng bắt đầu
+      bằng "> " là trích dẫn, "**>" là trích dẫn thu gọn.
+    Trả (text, entities) hoặc ("", []) nếu không có nội dung.
+    """
+    raw = message.text or message.caption or ""
+    entities = message.entities or message.caption_entities or []
+    m = re.match(r"^[!/.]\w+(?:@\w+)?[ \t]*\n?", raw)
+    if not m:
+        return "", []
+    body = raw[m.end():]
+    if not body.strip():
+        return "", []
+    cut = _utf16_len(raw[: m.end()])
+    kept = _shift_entities(entities, cut)
+    # Chỉ còn entity thường (link/mention tự nhận) hoặc không có entity
+    # định dạng nào mà có dấu markdown/trích dẫn thì parse dấu.
+    fmt_types = {
+        enums.MessageEntityType.BOLD, enums.MessageEntityType.ITALIC,
+        enums.MessageEntityType.UNDERLINE, enums.MessageEntityType.STRIKETHROUGH,
+        enums.MessageEntityType.CODE, enums.MessageEntityType.PRE,
+        enums.MessageEntityType.SPOILER, enums.MessageEntityType.BLOCKQUOTE,
+        enums.MessageEntityType.TEXT_LINK,
+        enums.MessageEntityType.CUSTOM_EMOJI,
+    }
+    has_fmt = any(e.type in fmt_types for e in kept)
+    has_marks = bool(
+        re.search(r"\*\*|__|~~|--|`|\|\||\[[^\]]+\]\([^)]+\)|^> ", body, re.M)
+    )
+    if has_marks and not has_fmt:
+        try:
+            parsed = await app.parser.parse(body, enums.ParseMode.MARKDOWN)
+            from pyrogram.types import MessageEntity as _ME
+
+            ents = []
+            for e in parsed.get("entities") or []:
+                # Parser trả raw entity; đổi sang types.MessageEntity.
+                ents.append(_ME._parse(app, e, {}))
+            return parsed["message"], ents
+        except Exception:
+            LOGGER.exception("thongbao: parse markdown lỗi, gửi text gốc")
+    return body, kept
+
+
 @app.on_message(filters.command(["thongbao"], COMMAND_HANDLER) & filters.user(SUDO))
 @new_task
 async def thongbao(_, message: Message):
-    """Gửi thông báo update tới toàn bộ nhóm/kênh đang có bot.
+    """Gửi thông báo tới toàn bộ nhóm/kênh đang có bot. Chỉ cần gửi 1 lần.
 
-    Dùng: /thongbao <nội dung ngắn gọn>
-    Nội dung chỉ ghi tính năng + fix lỗi, không nhắc ai fix.
+    Cách dùng:
+    - /thongbao <nội dung>: chữ định dạng sẵn giữ nguyên từng đoạn;
+      hoặc gõ dấu **đậm** __nghiêng__ --gạch chân-- ~~gạch ngang~~
+      `code` ||spoiler|| [chữ](link), dòng "> " là trích dẫn.
+    - Gửi ảnh/video/file kèm caption /thongbao <nội dung>: gửi kèm
+      media đó, caption giữ định dạng.
+    - Reply vào 1 tin (ảnh/file/video/album/chữ đã định dạng) rồi
+      /thongbao: gửi nguyên tin đó. Thêm chữ sau lệnh thì chữ đó
+      thành caption mới (media) hoặc nối thêm (tin chữ).
     """
-    parts = (message.text or "").split(None, 1)
-    if len(parts) < 2 or not parts[1].strip():
+    text, entities = await _thongbao_text(message)
+    replied = message.reply_to_message
+    own_media = message.media not in (None, enums.MessageMediaType.WEB_PAGE_PREVIEW)
+    if not text and not replied and not own_media:
         return await message.reply_text(
             bq(
-                "Dùng: /thongbao <nội dung>\n"
-                "Ví dụ: /thongbao Tính năng mới: ...\nFix lỗi: ..."
+                "📣 <b>Thông báo tới toàn bộ nhóm</b>\n"
+                "/thongbao &lt;nội dung&gt; — chữ định dạng sẵn giữ nguyên, "
+                "hoặc dấu **đậm** __nghiêng__ --gạch chân-- ~~gạch ngang~~ "
+                "`code` ||spoiler||, dòng &gt; là trích dẫn.\n"
+                "Kèm ảnh/file: gửi media với caption /thongbao &lt;nội dung&gt;, "
+                "hoặc reply vào tin/ảnh/file rồi /thongbao."
             )
         )
-    content = parts[1].strip()
     msg = await message.reply_text(bq("📣 Đang gửi thông báo tới các nhóm..."))
     try:
         chats = await db.get_all_chats()
-        rows = []
-        async for chat in chats:
-            rows.append(chat)
+        rows = [chat async for chat in chats]
     except Exception as e:
         return await msg.edit_text(
             bq(f"Không lấy được danh sách nhóm: {html.escape(str(e))}")
         )
+
+    async def _send_one(chat_id):
+        if own_media:
+            if message.media_group_id:
+                return await app.copy_media_group(
+                    chat_id, message.chat.id, message.id,
+                    captions=text or "",
+                )
+            # Media gửi kèm lệnh: copy chính tin này, caption là nội dung.
+            return await message.copy(
+                chat_id, caption=text,
+                caption_entities=entities or None,
+                parse_mode=enums.ParseMode.DISABLED,
+            )
+        if replied is not None:
+            if replied.media_group_id:
+                return await app.copy_media_group(
+                    chat_id, replied.chat.id, replied.id,
+                    captions=text or None,
+                )
+            if replied.media:
+                if text:
+                    return await replied.copy(
+                        chat_id, caption=text, caption_entities=entities,
+                        parse_mode=enums.ParseMode.DISABLED,
+                    )
+                return await replied.copy(chat_id)
+            base = replied.text or replied.caption or ""
+            base_ents = list(replied.entities or replied.caption_entities or [])
+            if text:
+                joined = base + "\n\n" + text
+                shift = _utf16_len(base) + 2
+                from pyrogram.types import MessageEntity
+
+                base_ents += [
+                    MessageEntity(
+                        type=e.type, offset=e.offset + shift, length=e.length,
+                        url=getattr(e, "url", None),
+                        user=getattr(e, "user", None),
+                        language=getattr(e, "language", None),
+                        custom_emoji_id=getattr(e, "custom_emoji_id", None),
+                        collapsed=getattr(e, "collapsed", None),
+                    )
+                    for e in entities
+                ]
+                return await app.send_message(
+                    chat_id, joined, entities=base_ents,
+                    parse_mode=enums.ParseMode.DISABLED,
+                )
+            return await replied.copy(chat_id)
+        return await app.send_message(
+            chat_id, text, entities=entities,
+            parse_mode=enums.ParseMode.DISABLED,
+        )
+
     sent = failed = 0
     for row in rows:
         chat_id = row.get("id")
-        # Bỏ qua kênh log riêng của bot và nhóm đã bị cấm.
         if chat_id == LOG_CHANNEL:
             continue
         try:
@@ -615,16 +765,41 @@ async def thongbao(_, message: Message):
                 continue
         except Exception:
             pass
-        try:
-            await app.send_message(chat_id, bq(content))
-            sent += 1
-        except Exception:
+        for attempt in range(3):
+            try:
+                await _send_one(chat_id)
+                sent += 1
+                break
+            except FloodWait as e:
+                await asyncio.sleep(min(int(getattr(e, "value", 5)) + 1, 120))
+            except Exception:
+                failed += 1
+                break
+        else:
             failed += 1
         await asyncio.sleep(0.3)
+        if (sent + failed) % 20 == 0 and sent + failed:
+            with contextlib.suppress(Exception):
+                await msg.edit_text(
+                    bq(f"📣 Đang gửi thông báo... {sent + failed} nhóm, "
+                       f"thành công {sent}, lỗi {failed}.")
+                )
     done = f"📣 Đã gửi thông báo tới {sent}/{sent + failed} nhóm."
     if failed:
         done += f" ({failed} nhóm gửi lỗi.)"
     await msg.edit_text(bq(done))
+    send_log(
+        app,
+        log_block(
+            "📣 <b>THÔNG BÁO TOÀN NHÓM</b>",
+            [
+                f"Người gửi: <code>{message.from_user.id if message.from_user else '?'}</code>",
+                f"Kèm media: {'có' if (own_media or (replied and replied.media)) else 'không'}",
+                f"Kết quả: {sent} thành công, {failed} lỗi",
+            ],
+        ),
+        topic="other",
+    )
 
 
 @app.on_message(
