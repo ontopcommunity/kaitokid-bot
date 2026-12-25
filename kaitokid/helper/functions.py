@@ -149,10 +149,10 @@ async def extract_userid(message, text: str):
     if len(entities) < 2:
         return (await app.get_users(text)).id
     entity = entities[1]
+    if entity.type == enums.MessageEntityType.TEXT_MENTION:
+        return entity.user.id
     if entity.type == enums.MessageEntityType.MENTION:
         return (await app.get_users(text)).id
-    if entity.type == enums.MessageEntityType.MENTION:
-        return entity.user.id
     return None
 
 

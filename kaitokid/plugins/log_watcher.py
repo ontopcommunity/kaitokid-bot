@@ -21,11 +21,11 @@ COMMAND_TOPICS = {
     "group_admin": (
         "🛡️ <b>LỆNH QUẢN TRỊ NHÓM</b>",
         [
-            "cam", "xcam", "tcam", "bocam", "camds", "bocamds",
+            "cam", "ban", "xcam", "tcam", "bocam", "unban", "camds", "bocamds",
             "canhbao", "xcanhbao", "gocanhbao", "xemcanhbao",
             "sut", "xsut", "xoanhieu", "xoa", "thangcap",
             "fullthangcap", "hacap", "ghim", "boghim", "immom",
-            "timmom", "boimmom", "cam_ghosts", "inkick",
+            "mute", "timmom", "boimmom", "unmute", "cam_ghosts", "inkick",
             "sutkhonguname", "baocao", "doiten", "doianh", "tagall",
             "lock", "unlock", "dsden", "xemdsden", "dstrang",
             "camthoat", "chaomung", "tinchaomung", "loclienket",

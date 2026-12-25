@@ -26,6 +26,53 @@ from kaitokid.health_server import start_health_server
 from kaitokid.log_channel import log_block, send_log
 
 LOGGER = getLogger("KaitoKid")
+
+# Menu lệnh hiện khi nhập / trong khung chat: chỉ lệnh người dùng
+# thường, mô tả tiếng Việt gọn. Lệnh dev/admin bot (banuser, gban,
+# shell...) không đưa vào menu.
+BOT_MENU_COMMANDS = [
+    ("start", "Bắt đầu dùng bot"),
+    ("help", "Xem các lệnh sử dụng"),
+    ("trochoi", "Menu trò chơi"),
+    ("tx", "Tài xỉu"),
+    ("nohu", "Nổ hũ"),
+    ("bc", "Bầu cua"),
+    ("tungxu", "Tung xu sấp ngửa"),
+    ("noitu", "Nối từ"),
+    ("sodu", "Xem số dư"),
+    ("bxh", "Bảng xếp hạng"),
+    ("donate", "Ủng hộ bot"),
+    ("checkgd", "Kiểm tra giao dịch"),
+    ("afk", "Báo vắng mặt"),
+    ("wavmp3", "Chuyển WAV sang MP3"),
+    ("thoitiet", "Xem thời tiết"),
+    ("cam", "Cấm thành viên (admin nhóm)"),
+    ("bocam", "Bỏ cấm thành viên (admin nhóm)"),
+    ("immom", "Tắt tiếng thành viên (admin nhóm)"),
+    ("boimmom", "Bỏ tắt tiếng (admin nhóm)"),
+    ("canhbao", "Cảnh cáo thành viên (admin nhóm)"),
+    ("ghim", "Ghim tin nhắn (admin nhóm)"),
+]
+
+
+async def set_bot_menu():
+    try:
+        from pyrogram.types import (
+            BotCommand,
+            BotCommandScopeAllGroupChats,
+            BotCommandScopeDefault,
+        )
+
+        commands = [BotCommand(c, d) for c, d in BOT_MENU_COMMANDS]
+        await app.set_bot_commands(commands, scope=BotCommandScopeDefault())
+        await app.set_bot_commands(
+            commands, scope=BotCommandScopeAllGroupChats()
+        )
+        LOGGER.info("[INFO]: Đã đặt menu lệnh / (%s lệnh)", len(commands))
+    except Exception as e:
+        LOGGER.warning(f"Không đặt được menu lệnh /: {e}")
+
+
 # Run Bot
 async def start_bot():
     try:
@@ -54,6 +101,7 @@ async def start_bot():
         LOGGER.info(bot_modules)
         LOGGER.info("+===============+===============+===============+===============+")
         LOGGER.info("[INFO]: BOT STARTED AS @%s!", BOT_USERNAME)
+        await set_bot_menu()
 
         send_log(
             app,

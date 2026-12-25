@@ -69,8 +69,6 @@ __HELP__ = """
 /shell [args] - Chạy lệnh Exec/Terminal CMD  
 /disablechat [chat id] - Thêm nhóm vào danh sách đen  
 /enablechat [chat id] - Xoá nhóm khỏi danh sách đen  
-/banuser [chat id] - Cấm người dùng và chặn người dùng không thể sử dụng bot  
-/unbanuser [chat id] - Bỏ cấm người dùng và cho phép họ sử dụng bot lại  
 /gban [chat id] - Cấm người dùng trên toàn bộ nhóm  
 /ungban [chat id] - Bỏ cấm người dùng trên toàn bộ nhóm  
 /listgroup - Liệt kê tất cả nhóm có bot (tên, id, link, số member)  

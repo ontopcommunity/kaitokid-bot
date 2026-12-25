@@ -39,10 +39,10 @@ LOGGER = getLogger("KaitoKid")
 __MODULE__ = "AdminNhóm"
 __HELP__ = """
 <blockquote>/dsadmin - Danh sách các Admin trong nhóm  
-/cam - Cấm một người dùng khỏi nhóm  
+/cam | /ban - Cấm một người dùng khỏi nhóm  
 /xcam - Xóa tin nhắn được trả lời và cấm người gửi  
 /tcam - Cấm một người dùng trong một thời gian cụ thể  
-/bocam - Bỏ cấm một người dùng  
+/bocam | /unban - Bỏ cấm một người dùng  
 /camds - Cấm một người dùng khỏi các nhóm được liệt kê trong tin nhắn  
 /bocamds - Bỏ cấm một người dùng khỏi các nhóm được liệt kê trong tin nhắn  
 /canhbao - Cảnh cáo một người dùng  
@@ -58,9 +58,9 @@ __HELP__ = """
 /hacap - Giáng chức một thành viên  
 /ghim - Ghim một tin nhắn
 /boghim - Bỏ ghim một tin nhắn
-/immom - Tắt tiếng một người dùng  
-/timom - Tắt tiếng một người dùng trong một thời gian cụ thể  
-/boimmom - Bỏ tắt tiếng một người dùng  
+/immom | /mute - Tắt tiếng một người dùng  
+/timmom - Tắt tiếng một người dùng trong một thời gian cụ thể  
+/boimmom | /unmute - Bỏ tắt tiếng một người dùng  
 /cam_ghosts - Cấm các tài khoản đã bị xóa  
 /baocao | @admins - Báo cáo một tin nhắn cho quản trị viên  
 /doiten - Thay đổi tên của một nhóm/kênh  
@@ -187,7 +187,7 @@ async def kickFunc(client: Client, ctx: Message, strings) -> "Message":
         await ctx.reply_msg(bq(str(e)))
 
 
-@app.on_cmd(["cam", "xcam", "tcam"], self_admin=True, group_only=True)
+@app.on_cmd(["cam", "ban", "xcam", "tcam"], self_admin=True, group_only=True)
 @app.adminsOnly("can_restrict_members")
 @use_chat_lang()
 async def banFunc(client, message, strings):
@@ -279,7 +279,7 @@ async def banFunc(client, message, strings):
         await message.reply_msg(bq(str(e)))
 
 # Unban members
-@app.on_cmd("bocam", self_admin=True, group_only=True)
+@app.on_cmd(["bocam", "unban"], self_admin=True, group_only=True)
 @app.adminsOnly("can_restrict_members")
 @use_chat_lang()
 async def unban_func(_, message, strings):
@@ -535,7 +535,7 @@ async def pin(_, message, strings):
 
 
 # Mute members
-@app.on_cmd(["immom", "timmom"], self_admin=True, group_only=True)
+@app.on_cmd(["immom", "mute", "timmom"], self_admin=True, group_only=True)
 @app.adminsOnly("can_restrict_members")
 @use_chat_lang()
 async def mute(client, message, strings):
@@ -566,6 +566,8 @@ async def mute(client, message, strings):
     )
     
     if message.command[0] == "timmom":
+        if not reason:
+            return await message.reply_text(bq("Vui lòng cung cấp thời gian tắt tiếng!"))
         split = reason.split(None, 1)
         time_value = split[0]
         temp_reason = split[1] if len(split) > 1 else ""
@@ -598,7 +600,7 @@ async def mute(client, message, strings):
         await message.reply_msg(bq(str(e)))
 
 # Unmute members
-@app.on_cmd("boimmom", self_admin=True, group_only=True)
+@app.on_cmd(["boimmom", "unmute"], self_admin=True, group_only=True)
 @app.adminsOnly("can_restrict_members")
 @use_chat_lang()
 async def unmute(_, message, strings):

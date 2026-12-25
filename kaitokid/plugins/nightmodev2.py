@@ -116,6 +116,7 @@ async def un_mute_chat(chat_id: int, perm: ChatPermissions):
             langdict[getlang]["nightmodev2"]["nmd_off_not_admin"].format(
                 chat_id=chat_id, bname=BOT_NAME
             ),
+            topic="error",
         )
     except (ChannelInvalid, ChannelPrivate, PeerIdInvalid):
         scheduler.remove_job(f"enable_nightmode_{chat_id}")
@@ -125,6 +126,7 @@ async def un_mute_chat(chat_id: int, perm: ChatPermissions):
             langdict[getlang]["nightmodev2"]["nmd_off_not_present"].format(
                 chat_id=chat_id, bname=BOT_NAME
             ),
+            topic="error",
         )
     except ChatNotModified:
         pass
@@ -134,6 +136,7 @@ async def un_mute_chat(chat_id: int, perm: ChatPermissions):
             langdict[getlang]["nightmodev2"]["nmd_off_err"].format(
                 chat_id=chat_id, e=e
             ),
+            topic="error",
         )
     else:
         job = scheduler.get_job(f"enable_nightmode_{chat_id}")
@@ -162,6 +165,7 @@ async def mute_chat(chat_id: int):
             langdict[getlang]["nightmodev2"]["nmd_on_not_admin"].format(
                 chat_id=chat_id, bname=BOT_NAME
             ),
+            topic="error",
         )
     except (ChannelInvalid, ChannelPrivate, PeerIdInvalid):
         scheduler.remove_job(f"enable_nightmode_{chat_id}")
@@ -171,6 +175,7 @@ async def mute_chat(chat_id: int):
             langdict[getlang]["nightmodev2"]["nmd_on_not_present"].format(
                 chat_id=chat_id, bname=BOT_NAME
             ),
+            topic="error",
         )
     except ChatNotModified:
         pass
@@ -178,6 +183,7 @@ async def mute_chat(chat_id: int):
         send_log(
             app,
             langdict[getlang]["nightmodev2"]["nmd_on_err"].format(chat_id=chat_id, e=e),
+            topic="error",
         )
     else:
         job = scheduler.get_job(f"disable_nightmode_{chat_id}")
