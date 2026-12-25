@@ -613,6 +613,70 @@ def _shift_entities(entities, cut: int):
     return out
 
 
+
+async def _thongbao_mixed(body, kept, target):
+    """Parse dấu markdown/trích dẫn ở đoạn chưa định dạng, giữ entities cũ."""
+    from pyrogram.types import MessageEntity as _ME
+
+    pos = [0]
+    for ch in body:
+        pos.append(pos[-1] + (2 if ord(ch) > 0xFFFF else 1))
+    u2i = {u: i for i, u in enumerate(pos)}
+    spans = sorted((e.offset, e.offset + e.length) for e in kept if e.length)
+    merged = []
+    for a, b in spans:
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+    segments, cursor = [], 0
+    for a, b in merged:
+        if a > cursor:
+            segments.append((cursor, a, False))
+        segments.append((a, b, True))
+        cursor = b
+    if cursor < pos[-1]:
+        segments.append((cursor, pos[-1], False))
+
+    out_text, out_ents = "", []
+    # delta_at[u] = độ dời tích lũy tại vị trí UTF-16 gốc u
+    deltas = []  # (vị trí gốc kết thúc segment, delta tích lũy sau segment)
+    delta = 0
+    for a, b, formatted in segments:
+        seg = body[u2i.get(a, len(body)):u2i.get(b, len(body))]
+        if formatted or not re.search(
+            r"\*\*|__|~~|--|`|\|\||\[[^\]]+\]\([^)]+\)|^> ", seg, re.M
+        ):
+            out_text += seg
+        else:
+            parsed = await app.parser.parse(seg, enums.ParseMode.MARKDOWN)
+            lead = seg[: len(seg) - len(seg.lstrip())]
+            trail = seg[len(seg.rstrip()):] if seg.strip() else ""
+            base_u = _utf16_len(out_text) + _utf16_len(lead)
+            out_text += lead + parsed["message"] + trail
+            for e in parsed.get("entities") or []:
+                ent = _ME._parse(app, e, {})
+                if ent:
+                    ent.offset += base_u
+                    out_ents.append(ent)
+            delta += _utf16_len(lead + parsed["message"] + trail) - (b - a)
+        deltas.append((b, delta))
+
+    def delta_before(u):
+        d = 0
+        for end_u, cum in deltas:
+            if end_u <= u:
+                d = cum
+            else:
+                break
+        return d
+
+    for e in kept:
+        e.offset += delta_before(e.offset)
+        out_ents.append(e)
+    out_ents.sort(key=lambda e: e.offset)
+    return out_text, out_ents, target
+
 async def _thongbao_text(message: Message):
     """Lấy nội dung sau /thongbao kèm định dạng.
 
@@ -651,20 +715,12 @@ async def _thongbao_text(message: Message):
         enums.MessageEntityType.TEXT_LINK,
         enums.MessageEntityType.CUSTOM_EMOJI,
     }
-    has_fmt = any(e.type in fmt_types for e in kept)
     has_marks = bool(
         re.search(r"\*\*|__|~~|--|`|\|\||\[[^\]]+\]\([^)]+\)|^> ", body, re.M)
     )
-    if has_marks and not has_fmt:
+    if has_marks:
         try:
-            parsed = await app.parser.parse(body, enums.ParseMode.MARKDOWN)
-            from pyrogram.types import MessageEntity as _ME
-
-            ents = []
-            for e in parsed.get("entities") or []:
-                # Parser trả raw entity; đổi sang types.MessageEntity.
-                ents.append(_ME._parse(app, e, {}))
-            return parsed["message"], ents, target
+            return await _thongbao_mixed(body, kept, target)
         except Exception:
             LOGGER.exception("thongbao: parse markdown lỗi, gửi text gốc")
     return body, kept, target
