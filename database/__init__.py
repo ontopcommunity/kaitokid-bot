@@ -18,12 +18,14 @@ returns a PgCollection exposing the Motor subset that plugin needs
 (count_documents / insert_one / delete_one). This is not a full Motor
 emulation; the database/* modules use the pool helpers below directly.
 """
+import asyncio
 import json
 import os
 
 import asyncpg
 
 _pool: asyncpg.Pool | None = None
+_pool_lock = None
 _schema_ensured: bool = False
 
 
@@ -86,8 +88,14 @@ def _dsn() -> str:
 
 async def get_pool() -> asyncpg.Pool:
     """Return the shared asyncpg pool, creating it on first use."""
-    global _pool
-    if _pool is None or _pool.is_closing():
+    global _pool, _pool_lock
+    if _pool is not None and not _pool.is_closing():
+        return _pool
+    if _pool_lock is None:
+        _pool_lock = asyncio.Lock()
+    async with _pool_lock:
+        if _pool is not None and not _pool.is_closing():
+            return _pool
         _pool = await asyncpg.create_pool(
             _dsn(),
             min_size=1,
@@ -98,6 +106,8 @@ async def get_pool() -> asyncpg.Pool:
             max_inactive_connection_lifetime=300,
             timeout=30,
             init=_init_conn,
+            command_timeout=30,
+            max_queries=50000,
         )
         await _ensure_schema(_pool)
     return _pool

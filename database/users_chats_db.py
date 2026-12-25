@@ -1,4 +1,45 @@
+import asyncio
+import time
 from datetime import datetime, timezone
+
+# Cache 60s cho các tra cứu chạy trên MỌI tin nhắn nhóm (is_chat_exist/
+# get_chat/get_ban_status): 100 nhóm nhắn cùng lúc không dồn hết vào
+# pool DB 5 kết nối. Ghi (ban/disable/add) xóa cache ngay.
+_CACHE_TTL = 60.0
+_cache: dict = {}
+
+
+def _cache_get(key):
+    hit = _cache.get(key)
+    if hit and time.monotonic() - hit[0] < _CACHE_TTL:
+        return hit[1]
+    return None
+
+
+_inflight: dict = {}
+
+
+async def _cached(key, loader):
+    # Chống stampede: 100 nhóm cùng tra 1 khóa lúc cache nguội thì chỉ
+    # 1 truy vấn DB chạy, còn lại chờ chung kết quả.
+    cached = _cache_get(key)
+    if cached is not None:
+        return cached
+    task = _inflight.get(key)
+    if task is None:
+        async def _load():
+            return _cache_set(key, await loader())
+
+        task = _inflight[key] = asyncio.ensure_future(_load())
+        task.add_done_callback(lambda _t, k=key: _inflight.pop(k, None))
+    return await task
+
+
+def _cache_set(key, value):
+    if len(_cache) > 5000:
+        _cache.clear()
+    _cache[key] = (time.monotonic(), value)
+    return value
 
 from database import AsyncIterList, execute, fetch, fetchrow, fetchval
 
@@ -54,9 +95,11 @@ class UsersData:
         return await fetchval("SELECT COUNT(*) FROM kk_userlist")
 
     async def remove_ban(self, id):
+        _cache.pop(("ban", int(id)), None)
         return await execute("DELETE FROM kk_user_bans WHERE user_id = $1", id)
 
     async def ban_user(self, user_id, ban_reason="No Reason"):
+        _cache.pop(("ban", int(user_id)), None)
         await execute(
             "INSERT INTO kk_user_bans (user_id, reason) VALUES ($1, $2) "
             "ON CONFLICT (user_id) DO UPDATE SET reason = EXCLUDED.reason",
@@ -65,12 +108,15 @@ class UsersData:
         )
 
     async def get_ban_status(self, id):
-        row = await fetchrow(
-            "SELECT user_id, reason FROM kk_user_bans WHERE user_id = $1", int(id)
-        )
-        if row:
-            return True, {"_id": row["user_id"], "reason": row["reason"]}
-        return False, None
+        async def _load():
+            row = await fetchrow(
+                "SELECT user_id, reason FROM kk_user_bans WHERE user_id = $1", int(id)
+            )
+            if row:
+                return True, {"_id": row["user_id"], "reason": row["reason"]}
+            return False, None
+
+        return await _cached(("ban", int(id)), _load)
 
     async def get_all_users(self):
         rows = await fetch("SELECT id, name, ban_status FROM kk_userlist")
@@ -91,14 +137,20 @@ class UsersData:
         await execute("DELETE FROM kk_userlist WHERE id = $1", int(user_id))
 
     async def is_chat_exist(self, id):
-        row = await fetchrow("SELECT id FROM kk_groups WHERE id = $1", int(id))
-        return bool(row)
+        async def _load():
+            row = await fetchrow("SELECT id FROM kk_groups WHERE id = $1", int(id))
+            return bool(row)
+
+        return await _cached(("chat_exist", int(id)), _load)
 
     async def get_chat(self, chat):
-        row = await fetchrow(
-            "SELECT chat_status FROM kk_groups WHERE id = $1", int(chat)
-        )
-        return dict(row["chat_status"]) if row else False
+        async def _load():
+            row = await fetchrow(
+                "SELECT chat_status FROM kk_groups WHERE id = $1", int(chat)
+            )
+            return dict(row["chat_status"]) if row else False
+
+        return await _cached(("chat", int(chat)), _load)
 
     async def get_banned(self):
         users = await fetch(
@@ -114,6 +166,8 @@ class UsersData:
         return b_users, b_chats
 
     async def add_chat(self, chat, title):
+        _cache.pop(("chat_exist", int(chat)), None)
+        _cache.pop(("chat", int(chat)), None)
         group = self.new_group(chat, title)
         await execute(
             "INSERT INTO kk_groups (id, title, chat_status) VALUES ($1, $2, $3) "
@@ -124,6 +178,7 @@ class UsersData:
         )
 
     async def re_enable_chat(self, id):
+        _cache.pop(("chat", int(id)), None)
         chat_status = dict(
             is_disabled=False,
             reason="",
@@ -133,6 +188,7 @@ class UsersData:
         )
 
     async def disable_chat(self, chat, reason="No Reason"):
+        _cache.pop(("chat", int(chat)), None)
         chat_status = dict(
             is_disabled=True,
             reason=reason,

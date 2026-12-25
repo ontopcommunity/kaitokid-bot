@@ -1144,6 +1144,21 @@ async def _handle_generic_video(msg: Message, url: str):
 
 # ---------------------------------------------------------------- Watcher: bắt link trong tin nhắn
 
+# Hàng đợi media: tối đa 4 tải/gửi cùng lúc toàn bot (Render free
+# RAM/đĩa có hạn), mỗi nhóm 1 việc tại một thời điểm để 1 nhóm spam
+# link không chiếm hết luồng của 100 nhóm còn lại. Việc chờ xếp hàng
+# trong semaphore, không chặn event loop, lệnh khác vẫn chạy.
+_MEDIA_SEMAPHORE = None
+_MEDIA_CHAT_LOCKS: dict = {}
+
+
+def _media_semaphore():
+    global _MEDIA_SEMAPHORE
+    if _MEDIA_SEMAPHORE is None:
+        _MEDIA_SEMAPHORE = asyncio.Semaphore(4)
+    return _MEDIA_SEMAPHORE
+
+
 @app.on_message(
     filters.text & ~filters.bot & ~filters.via_bot & ~filters.command(COMMAND_HANDLER),
     group=2,
@@ -1153,16 +1168,28 @@ async def media_link_watcher(_, msg: Message):
     text = msg.text or ""
     if not text:
         return
-    # SoundCloud trước
+    job = None
     m = SOUNDCLOUD_RE.search(text)
     if m:
-        return await _handle_soundcloud(msg, m.group(0).rstrip(").,]>"))
-    # TikTok
-    m = TIKTOK_RE.search(text)
-    if m:
-        return await _handle_tiktok_video(msg, m.group(0).rstrip(").,]>"))
-    # Video nền tảng khác -> API studiointernet, lỗi thì fallback yt-dlp
-    for m in URL_RE.finditer(text):
-        link = m.group(0).rstrip(").,]>")
-        if _is_video_domain(link):
-            return await _handle_studiointernet(msg, link)
+        job = (_handle_soundcloud, m.group(0).rstrip(").,]>"))
+    else:
+        m = TIKTOK_RE.search(text)
+        if m:
+            job = (_handle_tiktok_video, m.group(0).rstrip(").,]>"))
+        else:
+            for m in URL_RE.finditer(text):
+                link = m.group(0).rstrip(").,]>")
+                if _is_video_domain(link):
+                    job = (_handle_studiointernet, link)
+                    break
+    if job is None:
+        return
+    chat_id = msg.chat.id if msg.chat else 0
+    lock = _MEDIA_CHAT_LOCKS.get(chat_id)
+    if lock is None:
+        if len(_MEDIA_CHAT_LOCKS) > 2000:
+            _MEDIA_CHAT_LOCKS.clear()
+        lock = _MEDIA_CHAT_LOCKS[chat_id] = asyncio.Lock()
+    async with lock:
+        async with _media_semaphore():
+            return await job[0](msg, job[1])
