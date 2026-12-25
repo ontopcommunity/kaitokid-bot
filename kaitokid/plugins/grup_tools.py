@@ -103,6 +103,7 @@ def welcomepic(pic, user, chat, id, strings):
         align="right",
     )
     background.paste(pfp, (379, 123), pfp)
+    os.makedirs("downloads", exist_ok=True)
     background.save(f"downloads/welcome#{id}.png")
     return f"downloads/welcome#{id}.png"
 
@@ -170,6 +171,7 @@ async def member_has_joined_or_left(c: Client, member: ChatMemberUpdated, string
         dc = user.dc_id or "Không rõ"
 
         try:
+            os.makedirs("downloads", exist_ok=True)
             pic = await app.download_media(user.photo.big_file_id, file_name=f"pp{user.id}.png")
         except AttributeError:
             pic = "assets/profilepic.png"
@@ -226,7 +228,7 @@ async def member_has_joined_or_left(c: Client, member: ChatMemberUpdated, string
                     pass
 
         except Exception as e:
-            LOGGER.info(e)
+            LOGGER.exception(f"Lỗi gửi ảnh chào mừng cho user {user.id} ở nhóm {member.chat.id}: {e}")
             
 # Lệnh bật/tắt chào mừng
 @app.on_cmd(["chaomung"], self_admin=True, group_only=True)
