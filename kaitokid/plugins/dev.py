@@ -622,17 +622,24 @@ async def _thongbao_text(message: Message):
     - Chưa định dạng mà gõ dấu: **đậm** __nghiêng__ --gạch chân--
       ~~gạch ngang~~ `code` ||spoiler|| [chữ](link), dòng bắt đầu
       bằng "> " là trích dẫn, "**>" là trích dẫn thu gọn.
-    Trả (text, entities) hoặc ("", []) nếu không có nội dung.
+    Trả (text, entities, target): target là chat_id nếu nội dung bắt
+    đầu bằng id nhóm dạng -100... (gửi thử 1 nhóm), ngược lại None
+    (gửi toàn bộ nhóm). Không có nội dung -> ("", [], None).
     """
     raw = message.text or message.caption or ""
     entities = message.entities or message.caption_entities or []
     m = re.match(r"^[!/.]\w+(?:@\w+)?[ \t]*\n?", raw)
     if not m:
-        return "", []
+        return "", [], None
     body = raw[m.end():]
-    if not body.strip():
-        return "", []
-    cut = _utf16_len(raw[: m.end()])
+    target = None
+    tm = re.match(r"(-100\d{6,})[ \t]+", body)
+    if tm:
+        target = int(tm.group(1))
+        body = body[tm.end():]
+    if not body.strip() and target is None:
+        return "", [], None
+    cut = _utf16_len(raw[: len(raw) - len(body)])
     kept = _shift_entities(entities, cut)
     # Chỉ còn entity thường (link/mention tự nhận) hoặc không có entity
     # định dạng nào mà có dấu markdown/trích dẫn thì parse dấu.
@@ -657,10 +664,10 @@ async def _thongbao_text(message: Message):
             for e in parsed.get("entities") or []:
                 # Parser trả raw entity; đổi sang types.MessageEntity.
                 ents.append(_ME._parse(app, e, {}))
-            return parsed["message"], ents
+            return parsed["message"], ents, target
         except Exception:
             LOGGER.exception("thongbao: parse markdown lỗi, gửi text gốc")
-    return body, kept
+    return body, kept, target
 
 
 @app.on_message(filters.command(["thongbao"], COMMAND_HANDLER) & filters.user(SUDO))
@@ -678,7 +685,7 @@ async def thongbao(_, message: Message):
       /thongbao: gửi nguyên tin đó. Thêm chữ sau lệnh thì chữ đó
       thành caption mới (media) hoặc nối thêm (tin chữ).
     """
-    text, entities = await _thongbao_text(message)
+    text, entities, target = await _thongbao_text(message)
     replied = message.reply_to_message
     own_media = message.media not in (None, enums.MessageMediaType.WEB_PAGE_PREVIEW)
     if not text and not replied and not own_media:
@@ -689,13 +696,17 @@ async def thongbao(_, message: Message):
                 "hoặc dấu **đậm** __nghiêng__ --gạch chân-- ~~gạch ngang~~ "
                 "`code` ||spoiler||, dòng &gt; là trích dẫn.\n"
                 "Kèm ảnh/file: gửi media với caption /thongbao &lt;nội dung&gt;, "
-                "hoặc reply vào tin/ảnh/file rồi /thongbao."
+                "hoặc reply vào tin/ảnh/file rồi /thongbao.\n"
+                "Gửi thử 1 nhóm: /thongbao -100xxxxxxxxxx &lt;nội dung&gt;."
             )
         )
     msg = await message.reply_text(bq("📣 Đang gửi thông báo tới các nhóm..."))
     try:
-        chats = await db.get_all_chats()
-        rows = [chat async for chat in chats]
+        if target is not None:
+            rows = [{"id": target}]
+        else:
+            chats = await db.get_all_chats()
+            rows = [chat async for chat in chats]
     except Exception as e:
         return await msg.edit_text(
             bq(f"Không lấy được danh sách nhóm: {html.escape(str(e))}")
