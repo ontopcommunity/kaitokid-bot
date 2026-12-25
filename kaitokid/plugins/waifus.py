@@ -1,5 +1,8 @@
+import asyncio
+import os
+import time
+
 import requests
-import logging
 from logging import getLogger
 
 from pyrogram import filters
@@ -15,6 +18,7 @@ from kaitokid.vars import COMMAND_HANDLER
 from database.funny_db import get_daily_usage_count, increment_daily_usage
 
 LOGGER = getLogger("KaitoKid")
+logger = LOGGER
 
 __MODULE__ = "HHTươngTác"
 __HELP__ = (
@@ -37,16 +41,51 @@ COMMANDS = {
     "dance": {"emoji": "💃", "text": "nhảy"}
 }
 
-async def get_animation(api_token, animation_type):
+# Cache GIF gần nhất theo lệnh + cooldown khi waifu.it trả 429, tránh
+# spam gọi API lúc đang bị giới hạn và vẫn có GIF dự phòng để trả.
+_GIF_CACHE = {}
+_RATE_LIMITED_UNTIL = 0.0
+
+
+def _fetch_animation(api_token, animation_type):
     url = f"https://waifu.it/api/v4/{animation_type}"
-    headers = {"Authorization": api_token}
+    headers = {"Authorization": api_token} if api_token else {}
+    return requests.get(url, headers=headers, timeout=10)
+
+
+async def get_animation(api_token, animation_type):
+    global _RATE_LIMITED_UNTIL
+    cached = _GIF_CACHE.get(animation_type)
+    if time.monotonic() < _RATE_LIMITED_UNTIL:
+        return cached
     try:
-        response = requests.get(url, headers=headers, timeout=10)
+        response = await asyncio.to_thread(
+            _fetch_animation, api_token, animation_type
+        )
+        if response.status_code == 429:
+            try:
+                retry_after = float(response.headers.get("Retry-After", 60))
+            except (TypeError, ValueError):
+                retry_after = 60
+            retry_after = min(max(retry_after, 30), 300)
+            _RATE_LIMITED_UNTIL = time.monotonic() + retry_after
+            logger.warning(
+                "waifu.it rate limited (429) for %s, cooldown %.0fs",
+                animation_type, retry_after,
+            )
+            return cached
         response.raise_for_status()
-        return response.json().get("url")
-    except requests.exceptions.RequestException as e:
-        logger.error(f"Failed to fetch animation for {animation_type}: {str(e)}")
-        return None
+        gif_url = response.json().get("url")
+        if gif_url:
+            _GIF_CACHE[animation_type] = gif_url
+        return gif_url or cached
+    except Exception as e:
+        logger.error(f"Failed to fetch animation for {animation_type}: {e}")
+        return cached
+
+
+def _is_rate_limited():
+    return time.monotonic() < _RATE_LIMITED_UNTIL
 
 @app.on_message(
     filters.command(list(COMMANDS.keys()), COMMAND_HANDLER)
@@ -57,6 +96,7 @@ async def get_animation(api_token, animation_type):
 async def animation_command(_, ctx: Message):
     # Phản hồi ngay lập tức khi nhận lệnh
     msg = await ctx.reply_msg(bq("Đang xử lý ảnh động..."), quote=True)
+    command = "animation"
 
     try:
         # Validate sender
@@ -92,7 +132,7 @@ async def animation_command(_, ctx: Message):
             )
 
         # Fetch animation
-        api_token = ""  # Replace with secure token storage
+        api_token = os.environ.get("WAIFU_API_TOKEN", "")
         gif_url = await get_animation(api_token, command)
 
         if gif_url:
@@ -102,6 +142,8 @@ async def animation_command(_, ctx: Message):
             if not await is_daily_unlimited(ctx, sender_id):
                 await increment_daily_usage(chat_id, sender_id, command, rate_day())
             await msg.delete()
+        elif _is_rate_limited():
+            await msg.edit_msg(bq("⏳ Nguồn ảnh động đang bị giới hạn lượt gọi, thử lại sau ít phút nhé!"))
         else:
             await msg.edit_msg(bq("Không thể lấy ảnh động. Vui lòng thử lại sau!"))
     except Exception as e:
