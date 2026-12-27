@@ -301,6 +301,100 @@ def _open_link_kb(url, label="🔗 Mở link"):
     )
 
 
+# Lỗi tải media đã biết nguyên nhân (bài riêng tư/cần đăng nhập, kênh
+# không live, bài đã xoá...): báo rõ cho người gửi + log warning 1 dòng,
+# KHÔNG phun traceback vào Log lỗi như lỗi hệ thống (27/12/2026: link
+# Facebook cần đăng nhập và link TikTok live/riêng tư lặp lại nhiều lần
+# đều thành "Generic video handler error" kèm traceback dài).
+_PERMANENT_BODY_MARKERS = (
+    "riêng tư", "bị khóa", "bị khoá", "private", "đã bị xóa",
+    "đã bị xoá", "không tồn tại", "could not fetch this link",
+)
+
+
+def _classify_download_error(url, *errors):
+    """Phân loại lỗi tải media -> (kind, tin báo cho người dùng).
+
+    kind == "unknown" là lỗi chưa rõ nguyên nhân (giữ traceback để
+    còn biết mà sửa); các kind còn lại là lỗi phía link/nền tảng,
+    thử lại cũng không được nên chỉ log warning.
+    """
+    err = " | ".join(str(e) for e in errors if e)
+    low = err.lower()
+    host = urlparse(url).netloc.lower()
+    is_fb = "facebook.com" in host or host == "fb.watch" or host.endswith(".fb.watch")
+    if any(m in low for m in (
+        "not currently live", "is not live", "usernotlive",
+        "live event will begin", "không còn đang live",
+    )):
+        return ("not_live",
+                "❌ Link này là kênh/phiên live không còn đang live nữa "
+                "nên không có video để tải. Gửi link video đã đăng thì bot tải được.")
+    if ("youtube.com" in host or "youtu.be" in host) and (
+        "sign in to confirm" in low or "not a bot" in low
+    ):
+        return ("youtube_bot",
+                "❌ Không tải được video này (API lỗi, yt-dlp cũng bị YouTube "
+                "chặn vì đòi đăng nhập xác minh).")
+    if any(m in low for m in (
+        "file quá lớn", "max_filesize", "file is larger",
+        "larger than max", "too large",
+    )):
+        return ("too_large",
+                "❌ Video quá lớn, bot không gửi được qua Telegram.")
+    if any(m in low for m in (
+        "riêng tư", "private", "login required", "log in", "sign in",
+        "must be logged", "content isn't available",
+        "content is not available", "confirm your age", "age-restricted",
+        "no video found", "bị khóa", "bị khoá",
+    )):
+        if is_fb:
+            return ("private_or_login",
+                    "❌ Không tải được video Facebook này: bài riêng tư, bị "
+                    "giới hạn người xem hoặc cần đăng nhập Facebook mới xem "
+                    "được (đã thử cả API lẫn yt-dlp đều bị chặn). Gửi link "
+                    "bài công khai hoặc gửi thẳng file video thì bot xử lý được.")
+        return ("private_or_login",
+                "❌ Không tải được: bài riêng tư, bị giới hạn người xem "
+                "hoặc cần đăng nhập mới xem được. Gửi link bài công khai "
+                "thì bot tải được.")
+    if any(m in low for m in (
+        "has been removed", "video unavailable", "no longer available",
+        "does not exist", "đã bị xóa", "đã bị xoá", "bài đăng lỗi",
+        "không tồn tại", "not found", "404",
+    )):
+        return ("deleted_or_missing",
+                "❌ Không lấy được video: bài đã bị xoá, bị gỡ hoặc link "
+                "không còn tồn tại.")
+    if any(m in low for m in (
+        "could not fetch this link", "không có format video",
+        "unsupported url", "no suitable extractor", "không tải được video",
+    )):
+        return ("fetch_failed",
+                "❌ Không lấy được video từ link này (nền tảng không cho "
+                "lấy hoặc link không phải link video công khai). Kiểm tra "
+                "lại link rồi gửi lại nhé.")
+    if any(m in low for m in (
+        "timeout", "timed out", "connection", "temporarily", "429",
+        "500", "502", "503", "504", "api lỗi mạng", "eof occurred",
+        "connection reset", "temporary failure",
+    )):
+        return ("temporary",
+                "❌ Nguồn tải đang lỗi tạm thời, thử lại sau ít phút nhé.")
+    return ("unknown",
+            "❌ Không tải được video này (có thể link lỗi, video riêng tư "
+            "hoặc quá lớn).")
+
+
+def _log_download_error(label, url, kind, err):
+    """Lỗi đã biết nguyên nhân: warning 1 dòng. Lỗi lạ: giữ traceback."""
+    if kind == "unknown":
+        LOGGER.exception(label)
+    else:
+        LOGGER.warning("%s [%s] url=%s err=%s", label, kind, url,
+                       str(err)[:300].replace("\n", " "))
+
+
 def _tmpdir():
     d = Path(tempfile.gettempdir()) / "kaitokid_media"
     d.mkdir(parents=True, exist_ok=True)
@@ -325,6 +419,13 @@ async def _fetch_json(session, url, params=None, timeout=60):
                         "API %s trả %s (lần %d/3) params=%s body=%s",
                         url, resp.status, attempt, params, body,
                     )
+                    if any(m in body.lower()
+                           for m in _PERMANENT_BODY_MARKERS):
+                        # API trả 500 nhưng body nói rõ bài riêng tư/đã
+                        # xoá: thử lại 3 lần cũng vậy, dừng ngay và
+                        # đánh dấu PERMANENT để nơi gọi không fallback
+                        # yt-dlp rồi phun traceback (TikTok 27/12).
+                        raise RuntimeError(f"PERMANENT: {body}")
                     if resp.status >= 500 or resp.status == 429:
                         last_err = RuntimeError(f"API lỗi {resp.status}")
                     else:
@@ -343,13 +444,45 @@ async def _fetch_json(session, url, params=None, timeout=60):
 
 
 async def _post_json(session, url, payload, timeout=60):
-    async with session.post(
-        url, json=payload, headers=UA, timeout=aiohttp.ClientTimeout(total=timeout)
-    ) as resp:
-        data = await resp.json(content_type=None)
-        if resp.status >= 400 or data.get("error"):
-            raise RuntimeError(data.get("error") or f"API lỗi {resp.status}")
-        return data
+    # Cùng luật với _fetch_json: 5xx/429/lỗi mạng thử lại tối đa 3 lần
+    # (backoff 1s/2s); lỗi vĩnh viễn kiểu "Could not fetch this link"
+    # (bài riêng tư/cần đăng nhập) dừng ngay để còn fallback yt-dlp.
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            async with session.post(
+                url, json=payload, headers=UA,
+                timeout=aiohttp.ClientTimeout(total=timeout),
+            ) as resp:
+                try:
+                    data = await resp.json(content_type=None)
+                except Exception:
+                    data = {}
+                if not isinstance(data, dict):
+                    data = {}
+                if resp.status < 400 and not data.get("error"):
+                    return data
+                err_text = str(data.get("error")
+                               or data.get("message")
+                               or f"API lỗi {resp.status}")
+                LOGGER.warning(
+                    "API POST %s trả %s (lần %d/3) err=%s",
+                    url, resp.status, attempt, err_text[:200],
+                )
+                if any(m in err_text.lower()
+                       for m in _PERMANENT_BODY_MARKERS):
+                    raise RuntimeError(err_text)
+                if resp.status >= 500 or resp.status == 429:
+                    last_err = RuntimeError(err_text)
+                else:
+                    raise RuntimeError(err_text)
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            LOGGER.warning(
+                "API POST %s lỗi mạng (lần %d/3): %s", url, attempt, e)
+            last_err = RuntimeError(f"API lỗi mạng: {e}")
+        if attempt < 3:
+            await asyncio.sleep(attempt)
+    raise last_err or RuntimeError("API lỗi không rõ")
 
 
 async def _download_file(session, url, dest: Path, timeout=300, max_size=None):
@@ -527,10 +660,12 @@ async def _handle_soundcloud(msg: Message, url: str):
             await msg.reply_text(err_msg, quote=True)
         except Exception:
             pass
-    except Exception:
-        LOGGER.exception("SoundCloud handler error")
+    except Exception as e:
+        kind, known_msg = _classify_download_error(url, e)
+        _log_download_error("SoundCloud handler error", url, kind, e)
         # Không lộ lỗi API thô cho người dùng.
-        err_msg = bq("❌ Không lấy được bài này. Kiểm tra lại link SoundCloud nhé.")
+        err_msg = bq(known_msg if kind != "unknown" else
+                     "❌ Không lấy được bài này. Kiểm tra lại link SoundCloud nhé.")
         try:
             await status.edit_text(err_msg)
         except Exception:
@@ -669,6 +804,13 @@ async def _handle_tiktok_video(msg: Message, url: str):
                     session, f"{TIKTOK_API_BASE}/video", params={"video": url}
                 )
         except Exception as e:
+            if str(e).startswith("PERMANENT:"):
+                # Bài riêng tư/bị khoá/đã xoá: API đã nói rõ, không
+                # fallback yt-dlp (chỉ thêm traceback UserNotLive).
+                kind, known_msg = _classify_download_error(url, e)
+                _log_download_error("TikTok video handler error", url, kind, e)
+                await status.edit_text(bq(known_msg))
+                return
             # API TikTok chết hẳn sau khi đã thử lại 3 lần (vd 500 liên
             # tục): rơi về yt-dlp tải trực tiếp thay vì báo lỗi luôn.
             # Chỉ fallback khi API không trả lời được; API trả error/
@@ -680,14 +822,17 @@ async def _handle_tiktok_video(msg: Message, url: str):
                 await status.delete()
             except Exception:
                 pass
-            await _handle_generic_video(msg, url)
+            await _handle_generic_video(msg, url, prior_error=e)
             return
         if data.get("error") or data.get("status") != "Live":
-            # API không lấy được video (kể cả lỗi 500 phía API): báo rõ
-            # ràng, không lộ mã lỗi thô cho người dùng.
-            await status.edit_text(
-                bq("❌ Ko lấy đc video hoặc video đã bị xoá.")
-            )
+            # API không lấy được video: phân loại theo lỗi API trả về
+            # (riêng tư/đã xoá thì nói đúng), không lộ mã lỗi thô.
+            api_err = data.get("error") or data.get("message") or data.get("status")
+            kind, known_msg = _classify_download_error(url, api_err)
+            _log_download_error("TikTok video handler error", url, kind, api_err)
+            await status.edit_text(bq(
+                known_msg if kind != "unknown"
+                else "❌ Ko lấy đc video hoặc video đã bị xoá."))
             return
         author = data.get("author") or {}
         vd = data.get("video_data") or {}
@@ -750,11 +895,12 @@ async def _handle_tiktok_video(msg: Message, url: str):
         except Exception:
             pass
     except Exception as e:
-        LOGGER.exception("TikTok video handler error")
-        # Phân loại theo tiền tố lỗi thật, không bắt chuỗi con kiểu
-        # "500" (dễ dính số khác rồi báo nhầm video đã bị xóa).
+        kind, known_msg = _classify_download_error(url, e)
+        _log_download_error("TikTok video handler error", url, kind, e)
         err = str(e)
-        if err.startswith("API lỗi") or err.startswith("Tải file lỗi"):
+        if kind not in ("unknown", "too_large"):
+            err_msg = bq(known_msg)
+        elif err.startswith("API lỗi") or err.startswith("Tải file lỗi"):
             err_msg = bq("❌ Ko lấy đc video hoặc video đã bị xoá.")
         elif err.startswith("File quá lớn"):
             err_msg = bq(
@@ -1100,7 +1246,7 @@ async def _handle_studiointernet(msg: Message, url: str):
             await status.delete()
         except Exception:
             pass
-        await _handle_generic_video(msg, url)
+        await _handle_generic_video(msg, url, prior_error=e)
     finally:
         if video_path and os.path.exists(video_path):
             try:
@@ -1109,16 +1255,31 @@ async def _handle_studiointernet(msg: Message, url: str):
                 pass
 
 
-async def _handle_generic_video(msg: Message, url: str):
+async def _handle_generic_video(msg: Message, url: str, prior_error=None):
     status = await msg.reply_text(bq("🎬 Đang tải video..."), quote=True)
     video_path = None
     try:
         host = urlparse(url).netloc
         safe = re.sub(r"[^A-Za-z0-9_-]+", "_", urlparse(url).path.strip("/"))[:40]
         outtmpl = str(_tmpdir() / f"vid_{safe or 'video'}.%(ext)s")
-        video_path, info = await asyncio.to_thread(
-            _ytdlp_download, url, outtmpl, False
-        )
+        # Lỗi mạng/5xx tạm thời của yt-dlp: thử lại 1 lần sau 2 giây.
+        # Lỗi vĩnh viễn (riêng tư/cần đăng nhập/không live/đã xoá)
+        # không thử lại, phân loại ở except bên dưới.
+        for attempt in (1, 2):
+            try:
+                video_path, info = await asyncio.to_thread(
+                    _ytdlp_download, url, outtmpl, False
+                )
+                break
+            except Exception as dl_err:
+                kind, _ = _classify_download_error(url, dl_err)
+                if attempt == 1 and kind == "temporary":
+                    LOGGER.warning(
+                        "yt-dlp lỗi tạm thời, thử lại sau 2s: %s url=%s",
+                        dl_err, url)
+                    await asyncio.sleep(2)
+                    continue
+                raise
         if not video_path or not os.path.exists(video_path) or os.path.getsize(video_path) == 0:
             raise RuntimeError("Không tải được video.")
         title = info.get("title") or "Video"
@@ -1154,20 +1315,15 @@ async def _handle_generic_video(msg: Message, url: str):
         except Exception:
             pass
     except Exception as e:
-        LOGGER.exception("Generic video handler error")
-        err = str(e)
-        # YouTube chặn yt-dlp (đòi đăng nhập xác minh không phải bot).
-        if ("youtube.com" in url or "youtu.be" in url) and (
-            "bot" in err.lower() or "sign in" in err.lower()
-        ):
-            err_msg = bq(
-                "❌ Không tải được video này (API lỗi, yt-dlp cũng bị YouTube chặn "
-                "vì đòi đăng nhập xác minh)."
-            )
-        else:
-            err_msg = bq(
-                "❌ Không tải được video này (có thể link lỗi, video riêng tư hoặc quá lớn)."
-            )
+        kind, known_msg = _classify_download_error(url, e)
+        if kind in ("unknown", "fetch_failed") and prior_error is not None:
+            # yt-dlp không nói rõ nguyên nhân thì xét lỗi của nguồn
+            # trước đó (vd studiointernet "Could not fetch this link").
+            prior_kind, prior_msg = _classify_download_error(url, prior_error)
+            if prior_kind != "unknown":
+                kind, known_msg = prior_kind, prior_msg
+        _log_download_error("Generic video handler error", url, kind, e)
+        err_msg = bq(known_msg)
         try:
             await status.edit_text(err_msg)
         except Exception:
