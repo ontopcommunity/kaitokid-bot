@@ -308,12 +308,38 @@ def _tmpdir():
 
 
 async def _fetch_json(session, url, params=None, timeout=60):
-    async with session.get(
-        url, params=params, headers=UA, timeout=aiohttp.ClientTimeout(total=timeout)
-    ) as resp:
-        if resp.status >= 400:
-            raise RuntimeError(f"API lỗi {resp.status}")
-        return await resp.json(content_type=None)
+    # API phía ngoài đôi khi trả 5xx/429 tạm thời (vd TikTok API 500
+    # ngày 27/12/2026): thử lại tối đa 3 lần với backoff 1s/2s trước
+    # khi bỏ cuộc, thay vì ném lỗi ngay ở lần đầu. Lỗi 4xx khác là
+    # lỗi thật (link sai/không tồn tại) nên không thử lại.
+    last_err = None
+    for attempt in range(1, 4):
+        try:
+            async with session.get(
+                url, params=params, headers=UA,
+                timeout=aiohttp.ClientTimeout(total=timeout),
+            ) as resp:
+                if resp.status >= 400:
+                    body = (await resp.text())[:200].replace("\n", " ")
+                    LOGGER.warning(
+                        "API %s trả %s (lần %d/3) params=%s body=%s",
+                        url, resp.status, attempt, params, body,
+                    )
+                    if resp.status >= 500 or resp.status == 429:
+                        last_err = RuntimeError(f"API lỗi {resp.status}")
+                    else:
+                        raise RuntimeError(f"API lỗi {resp.status}")
+                else:
+                    return await resp.json(content_type=None)
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            LOGGER.warning(
+                "API %s lỗi mạng (lần %d/3) params=%s: %s",
+                url, attempt, params, e,
+            )
+            last_err = RuntimeError(f"API lỗi mạng: {e}")
+        if attempt < 3:
+            await asyncio.sleep(attempt)
+    raise last_err or RuntimeError("API lỗi không rõ")
 
 
 async def _post_json(session, url, payload, timeout=60):
@@ -637,10 +663,25 @@ async def _handle_tiktok_video(msg: Message, url: str):
     status = await msg.reply_text(bq("🎬 Đang lấy video TikTok..."), quote=True)
     video_path = None
     try:
-        async with aiohttp.ClientSession() as session:
-            data = await _fetch_json(
-                session, f"{TIKTOK_API_BASE}/video", params={"video": url}
+        try:
+            async with aiohttp.ClientSession() as session:
+                data = await _fetch_json(
+                    session, f"{TIKTOK_API_BASE}/video", params={"video": url}
+                )
+        except Exception as e:
+            # API TikTok chết hẳn sau khi đã thử lại 3 lần (vd 500 liên
+            # tục): rơi về yt-dlp tải trực tiếp thay vì báo lỗi luôn.
+            # Chỉ fallback khi API không trả lời được; API trả error/
+            # status khác Live (video đã xoá) vẫn báo như cũ ở dưới.
+            LOGGER.warning(
+                "TikTok API fail sau retry, fallback yt-dlp: %s url=%s", e, url
             )
+            try:
+                await status.delete()
+            except Exception:
+                pass
+            await _handle_generic_video(msg, url)
+            return
         if data.get("error") or data.get("status") != "Live":
             # API không lấy được video (kể cả lỗi 500 phía API): báo rõ
             # ràng, không lộ mã lỗi thô cho người dùng.
