@@ -80,6 +80,42 @@ STYLES = {
         "footer_size": 18,
         "text_max_w": 560, "fill": "white",
     },
+    # Banner kiểm duyệt tự động: dùng nền tối bg_tiktok, khung tên đỏ
+    # khi đã cấm, xanh khi không xử phạt.
+    "ban": {
+        "bg": "assets/bg_tiktok.png",
+        "canvas": (1024, 512),
+        "center_x": 512,
+        "title_y": 38, "title_size": 40, "title_fill": "#FF3B30",
+        "avatar_size": 160, "avatar_y": 140,
+        "name_size": 28, "name_gap": 12,
+        "subtitle_size": 22, "subtitle_gap": 8,
+        "pill_fill": "#3A0D0D", "pill_outline": "#FF3B30", "pill_outline_w": 2,
+        "pill_pad_x": 18, "pill_pad_y": 6,
+        "stat_icon": 22, "stat_num": 20, "stat_label": 15,
+        "stat_gap": 2, "stat_col_w": 140,
+        "bio_size": 20, "bio_gap": 6,
+        "link_size": 16, "link_gap": 6,
+        "footer_size": 20,
+        "text_max_w": 700, "fill": "white",
+    },
+    "check": {
+        "bg": "assets/bg_tiktok.png",
+        "canvas": (1024, 512),
+        "center_x": 512,
+        "title_y": 38, "title_size": 40, "title_fill": "#30D158",
+        "avatar_size": 160, "avatar_y": 140,
+        "name_size": 28, "name_gap": 12,
+        "subtitle_size": 22, "subtitle_gap": 8,
+        "pill_fill": "#0D2E1A", "pill_outline": "#30D158", "pill_outline_w": 2,
+        "pill_pad_x": 18, "pill_pad_y": 6,
+        "stat_icon": 22, "stat_num": 20, "stat_label": 15,
+        "stat_gap": 2, "stat_col_w": 140,
+        "bio_size": 20, "bio_gap": 6,
+        "link_size": 16, "link_gap": 6,
+        "footer_size": 20,
+        "text_max_w": 700, "fill": "white",
+    },
 }
 
 # Cache font theo (đường dẫn, cỡ) để không load lại mỗi ký tự.

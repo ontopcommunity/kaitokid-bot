@@ -78,3 +78,12 @@ BLOCKED_EXTENSIONS = list(
 )
 MINIMUM_FILE_SIZE = environ.get("MINIMUM_FILE_SIZE")
 CURRENCY_API = environ.get("CURRENCY_API")
+# Kiểm duyệt tự động (/baocao, /scam): khóa model phân tích và nhóm
+# Báo Cáo Scam nhận tin chuyển tiếp. Không có khóa thì lệnh báo trục
+# trặc rõ ràng trong log, bot vẫn chạy bình thường.
+GEMINI_API_KEY = environ.get("GEMINI_API_KEY", "")
+GEMINI_MODEL = environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+SCAM_REPORT_CHAT_ID = environ.get("SCAM_REPORT_CHAT_ID", "")
+SCAM_REPORT_CHAT_ID = int(SCAM_REPORT_CHAT_ID) if SCAM_REPORT_CHAT_ID else None
+SCAM_REPORT_LINK = environ.get("SCAM_REPORT_LINK", "")
+SCAM_CHANNEL_LINK = environ.get("SCAM_CHANNEL_LINK", "")

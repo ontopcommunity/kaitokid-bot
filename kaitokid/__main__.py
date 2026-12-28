@@ -52,6 +52,8 @@ BOT_MENU_COMMANDS = [
     ("boimmom", "Bỏ tắt tiếng (admin nhóm)"),
     ("canhbao", "Cảnh cáo thành viên (admin nhóm)"),
     ("ghim", "Ghim tin nhắn (admin nhóm)"),
+    ("baocao", "Báo cáo tin nhắn, kiểm tra tự động"),
+    ("scam", "Báo cáo scam, kiểm tra tự động"),
 ]
 
 

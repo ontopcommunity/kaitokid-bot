@@ -62,7 +62,9 @@ __HELP__ = """
 /timmom - Tắt tiếng một người dùng trong một thời gian cụ thể  
 /boimmom | /unmute - Bỏ tắt tiếng một người dùng  
 /cam_ghosts - Cấm các tài khoản đã bị xóa  
-/baocao | @admins - Báo cáo một tin nhắn cho quản trị viên  
+/baocao - Trả lời tin nhắn, hệ thống kiểm tra tự động phân tích và xử phạt nếu vi phạm
+/scam - Trả lời tin nhắn scam, kiểm tra tự động và chuyển tiếp về nhóm Báo Cáo Scam
+@admins - Báo cáo một tin nhắn cho quản trị viên  
 /doiten - Thay đổi tên của một nhóm/kênh  
 /doianh - Thay đổi ảnh đại diện của một nhóm/kênh  
 /tagall - Nhắc đến tất cả thành viên trong một nhóm
@@ -794,10 +796,7 @@ async def check_warns(_, message, strings):
 
 # Report User in Group
 @app.on_message(
-    (
-        filters.command("baocao", COMMAND_HANDLER)
-        | filters.command(["admins", "admin"], prefixes="@")
-    )
+    filters.command(["admins", "admin"], prefixes="@")
     & filters.group
 )
 @capture_err
