@@ -9,6 +9,8 @@ kèm link nếu bio có link.
 Mỗi lệnh có ảnh nền riêng (không dùng chung bg.png):
 - /laythongtin  -> assets/bg_info.png   (KaitoKid, nền sáng, chữ đen)
 - /tiktok       -> assets/bg_tiktok.png (neon TikTok, nền tối, chữ trắng)
+- /baocao, /scam -> assets/bg_report.png (kiểm duyệt: khiên/cảnh báo
+  vàng-đỏ trên nền tối, KHÔNG dùng chung nền với /tiktok)
 
 Chữ vẽ bằng cơ chế fallback theo từng ký tự để hiện ĐÚNG Y CHANG như gốc
 (không đổi font, không chuẩn hoá), kể cả ký tự đặc biệt:
@@ -80,13 +82,14 @@ STYLES = {
         "footer_size": 18,
         "text_max_w": 560, "fill": "white",
     },
-    # Banner kiểm duyệt tự động: dùng nền tối bg_tiktok, khung tên đỏ
-    # khi đã cấm, xanh khi không xử phạt.
+    # Banner kiểm duyệt tự động (/baocao, /scam): nền riêng
+    # bg_report.png 1024x512 (banner y~15-68, panel y~82-490), khung
+    # tên đỏ khi đã cấm, xanh khi không xử phạt.
     "ban": {
-        "bg": "assets/bg_tiktok.png",
+        "bg": "assets/bg_report.png",
         "canvas": (1024, 512),
         "center_x": 512,
-        "title_y": 38, "title_size": 40, "title_fill": "#FF3B30",
+        "title_y": 20, "title_size": 36, "title_fill": "#FF3B30",
         "avatar_size": 160, "avatar_y": 140,
         "name_size": 28, "name_gap": 12,
         "subtitle_size": 22, "subtitle_gap": 8,
@@ -100,10 +103,10 @@ STYLES = {
         "text_max_w": 700, "fill": "white",
     },
     "check": {
-        "bg": "assets/bg_tiktok.png",
+        "bg": "assets/bg_report.png",
         "canvas": (1024, 512),
         "center_x": 512,
-        "title_y": 38, "title_size": 40, "title_fill": "#30D158",
+        "title_y": 20, "title_size": 36, "title_fill": "#30D158",
         "avatar_size": 160, "avatar_y": 140,
         "name_size": 28, "name_gap": 12,
         "subtitle_size": 22, "subtitle_gap": 8,
