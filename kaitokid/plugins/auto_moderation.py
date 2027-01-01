@@ -39,7 +39,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 from pyrogram import enums, filters
-from pyrogram.errors import ChatAdminRequired, RPCError
+from pyrogram.errors import ChatAdminRequired, MessageDeleteForbidden, RPCError
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from kaitokid import app
@@ -933,6 +933,22 @@ async def auto_moderation(client, message: Message):
             if command != "scam":
                 try:
                     await reported.delete()
+                except MessageDeleteForbidden:
+                    # Bot thiếu quyền Delete messages trong nhóm này.
+                    # Thử xoá qua API admin một lần; vẫn không được thì
+                    # ghi cảnh báo ngắn (không traceback) — người vi
+                    # phạm đã bị cấm, tin gốc còn lại do quyền nhóm.
+                    try:
+                        await client.delete_messages(chat_id, reported.id)
+                    except MessageDeleteForbidden:
+                        _log(
+                            "xoa-tin-vi-pham",
+                            chat=chat_id,
+                            msg=reported.id,
+                            ket_qua="khong-co-quyen-xoa-tin",
+                        )
+                    except Exception as e:  # noqa: BLE001
+                        _log_err("xoa-tin-vi-pham", e, chat=chat_id, msg=reported.id)
                 except Exception as e:  # noqa: BLE001
                     _log_err("xoa-tin-vi-pham", e, chat=chat_id, msg=reported.id)
         except ChatAdminRequired:
