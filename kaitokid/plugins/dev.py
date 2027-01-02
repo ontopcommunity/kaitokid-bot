@@ -30,6 +30,7 @@ from pyrogram import Client
 from pyrogram import __version__ as pyrover
 from pyrogram import enums, filters
 from pyrogram.errors import (
+    ChannelInvalid,
     ChatSendPhotosForbidden,
     ChatSendPlainForbidden,
     FloodWait,
@@ -822,7 +823,7 @@ async def thongbao(_, message: Message):
             parse_mode=enums.ParseMode.DISABLED,
         )
 
-    sent = failed = 0
+    sent = failed = cleaned = 0
     first_error = ""
     for row in rows:
         chat_id = row.get("id")
@@ -840,6 +841,18 @@ async def thongbao(_, message: Message):
                 break
             except FloodWait as e:
                 await asyncio.sleep(min(int(getattr(e, "value", 5)) + 1, 120))
+            except (ChannelInvalid, PeerIdInvalid) as e:
+                # Nhóm chết (đã xoá/bot bị đá hẳn): loại khỏi danh sách
+                # nhận thông báo để lần sau không gửi/báo lỗi lặp nữa.
+                cleaned += 1
+                LOGGER.warning(
+                    f"thongbao: loại nhóm chết {chat_id} ({type(e).__name__})"
+                )
+                with contextlib.suppress(Exception):
+                    await db.disable_chat(
+                        chat_id, reason=f"thongbao: {type(e).__name__}"
+                    )
+                break
             except Exception as e:
                 failed += 1
                 LOGGER.exception(f"thongbao gửi lỗi tới {chat_id}: {e}")
@@ -855,7 +868,9 @@ async def thongbao(_, message: Message):
                     bq(f"📣 Đang gửi thông báo... {sent + failed} nhóm, "
                        f"thành công {sent}, lỗi {failed}.")
                 )
-    done = f"📣 Đã gửi thông báo tới {sent}/{sent + failed} nhóm."
+    done = f"📣 Đã gửi thông báo tới {sent}/{sent + failed + cleaned} nhóm."
+    if cleaned:
+        done += f" Đã loại {cleaned} nhóm chết khỏi danh sách."
     if failed:
         done += f" ({failed} nhóm gửi lỗi.)"
         if first_error:
@@ -868,7 +883,7 @@ async def thongbao(_, message: Message):
             [
                 f"Người gửi: <code>{message.from_user.id if message.from_user else '?'}</code>",
                 f"Kèm media: {'có' if (own_media or (replied and replied.media)) else 'không'}",
-                f"Kết quả: {sent} thành công, {failed} lỗi",
+                f"Kết quả: {sent} thành công, {failed} lỗi, {cleaned} nhóm chết đã loại",
             ],
         ),
         topic="other",
