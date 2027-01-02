@@ -364,6 +364,7 @@ async def who_is(client, message):
         return await status_message.edit(str(error))
     # Người có first_name, kênh/nhóm có title.
     is_user = bool(getattr(chat, "first_name", None))
+    is_verified = bool(getattr(chat, "is_verified", False))
     message_out_str = ""
     avatar_path = None
     if chat.photo:
@@ -407,7 +408,8 @@ async def who_is(client, message):
             message_out_str += f"<b>👨🏿‍💻 Bio:</b> <code>{bio}</code>\n"
         message_out_str += f"<b>📸 Ảnh:</b> {count_pic}\n"
         message_out_str += f"<b>🧐 Hạn chế:</b> {is_restricted}\n"
-        message_out_str += f"<b>✅ Đã xác minh:</b> {is_verified}\n"
+        if is_verified:
+            message_out_str += "<b>☑️ Tick xanh:</b> Có\n"
         message_out_str += f"<b>🌐 Liên kết trang cá nhân:</b> <a href='tg://user?id={chat.id}'><b>Bấm vào đây</b></a>\n"
         if message.chat.type.value in (("supergroup", "channel")):
             with contextlib.suppress(UserNotParticipant, ChatAdminRequired):
@@ -431,6 +433,8 @@ async def who_is(client, message):
         message_out_str += f"<b>✴️ Tên người dùng:</b> {username}\n"
         message_out_str += f"<b>👥 Thành viên:</b> {members}\n"
         message_out_str += f"<b>📌 Loại:</b> {chat.type.value}\n"
+        if is_verified:
+            message_out_str += "<b>☑️ Tick xanh:</b> Có\n"
         if chat.description:
             message_out_str += f"<b>📝 Mô tả:</b> <code>{chat.description}</code>\n"
         if chat.username:
@@ -448,6 +452,12 @@ async def who_is(client, message):
             # run_in_executor nên không nhận keyword argument.
             "info",
             card_name,
+            None,
+            None,
+            None,
+            None,
+            None,
+            is_verified,
         )
     except Exception as e:
         LOGGER.warning("Không vẽ được thẻ info: %s", e)

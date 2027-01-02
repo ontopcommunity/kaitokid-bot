@@ -1002,6 +1002,7 @@ async def tiktok_user_info(_, ctx: Message):
         nickname = a.get("nickname") or ""
         unique_id = a.get("uniqueId") or username
         verified = " ✅" if a.get("verified") else ""
+        tick_line = "☑️ Tick xanh: Có\n" if a.get("verified") else ""
         sig = (a.get("signature") or "").strip()
         bio_link = _bio_link(a)
         create_time = _fmt_date(a.get("createTime"))
@@ -1009,6 +1010,7 @@ async def tiktok_user_info(_, ctx: Message):
             "<blockquote expandable>"
             f"👤 Tên: <b>{_esc(nickname)}</b>{verified}\n"
             f"🆔 Username: @{_esc(unique_id)}\n"
+            f"{tick_line}"
             f"👥 Follower: <b>{_fmt_num(sr.get('follower'))}</b>\n"
             f"👤 Đang follow: {_fmt_num(sr.get('following'))}\n"
             f"❤️ Tim: {_fmt_num(sr.get('heart'))}\n"
@@ -1045,6 +1047,11 @@ async def tiktok_user_info(_, ctx: Message):
                 "tiktok",
                 nickname or unique_id,
                 f"@{unique_id}",
+                None,
+                None,
+                None,
+                None,
+                bool(a.get("verified")),
             )
         except Exception as e:
             LOGGER.warning("Không vẽ được thẻ TikTok: %s", e)

@@ -1178,6 +1178,8 @@ async def auto_moderation(client, message: Message):
             None,
             reason,
             _CATEGORY_LABEL.get(category, category),
+            None,
+            bool(getattr(target, "is_verified", False)),
         )
         _log("ve-banner", chat=chat_id, msg=reported.id, banned=banned)
     except Exception as e:  # noqa: BLE001

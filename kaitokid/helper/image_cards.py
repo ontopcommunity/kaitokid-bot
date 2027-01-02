@@ -411,10 +411,24 @@ def _extract_link(text):
     return bio, link
 
 
+def _draw_verified_tick(bg, cx, cy, size):
+    """Vẽ tick xanh (huy hiệu xác minh) tâm (cx, cy), đường kính size."""
+    ss = 4
+    im = Image.new("RGBA", (size * ss, size * ss), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([0, 0, size * ss - 1, size * ss - 1], fill=(29, 155, 240, 255))
+    w = max(2, int(size * ss * 0.13))
+    d.line([(size*ss*0.28, size*ss*0.52), (size*ss*0.44, size*ss*0.68),
+            (size*ss*0.74, size*ss*0.34)], fill=(255, 255, 255, 255),
+           width=w, joint="curve")
+    im = im.resize((size, size), Image.LANCZOS)
+    bg.paste(im, (int(cx - size / 2), int(cy - size / 2)), im)
+
+
 @asyncify
 def make_info_card(avatar_path, title, out_path, style="info",
                    name=None, subtitle=None, stats=None, bio=None,
-                   footer=None, lines=None):
+                   footer=None, lines=None, verified=False):
     """Vẽ thẻ thông tin, bố cục hiện đại (avatar giữa, hàng số liệu, bio).
 
     avatar_path: đường dẫn ảnh đại diện (None -> dùng ảnh mặc định).
@@ -430,6 +444,8 @@ def make_info_card(avatar_path, title, out_path, style="info",
     footer: dòng nhỏ cuối thẻ (vd: trạng thái xác minh).
     lines: (tương thích cũ) list (text, size) — dùng khi không có
         name/stats/bio, vẽ các dòng nối tiếp nhau.
+    verified: True thì gắn tick xanh kế bên tên trong khung tên,
+        False thì không vẽ gì thêm.
     """
     st = STYLES.get(style, STYLES["info"])
     canvas_w, canvas_h = st["canvas"]
@@ -457,8 +473,8 @@ def make_info_card(avatar_path, title, out_path, style="info",
     y = st["avatar_y"] + st["avatar_size"] + st["name_gap"]
 
     # Khung bo tròn (pill) sau chữ, dài theo chữ.
-    def _draw_pill(text, text_y, size):
-        tw = _text_width(text, size)
+    def _draw_pill(text, text_y, size, extra_w=0):
+        tw = _text_width(text, size) + extra_w
         pad_x = st.get("pill_pad_x", 18)
         pad_y = st.get("pill_pad_y", 6)
         line_h = int(size * 1.35)
@@ -478,9 +494,20 @@ def make_info_card(avatar_path, title, out_path, style="info",
     # Tên chính (có khung bo tròn).
     if name:
         name = str(name).replace("\r", " ").replace("\n", " ").strip()
-        name = _fit_text_width(name, st["name_size"], st["text_max_w"])
-        pill_h = _draw_pill(name, y, st["name_size"])
-        _draw_centered(bg, draw, name, y, center_x, st["name_size"], fill=fill)
+        tick_size = int(st["name_size"] * 0.85) if verified else 0
+        tick_gap = 8 if verified else 0
+        name = _fit_text_width(name, st["name_size"],
+                               st["text_max_w"] - tick_size - tick_gap)
+        pill_h = _draw_pill(name, y, st["name_size"],
+                            extra_w=tick_size + tick_gap)
+        tw = _text_width(name, st["name_size"])
+        total_w = tw + tick_gap + tick_size
+        name_x = center_x - total_w / 2
+        _draw_text(bg, draw, name, name_x, y, st["name_size"], fill=fill)
+        if verified:
+            _draw_verified_tick(
+                bg, name_x + tw + tick_gap + tick_size / 2,
+                y + st["name_size"] * 0.62, tick_size)
         y += pill_h
 
     # Dòng phụ (vd: @username) — TikTok cũng có khung như tên.
