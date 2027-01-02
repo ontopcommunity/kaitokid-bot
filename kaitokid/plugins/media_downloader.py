@@ -2,12 +2,12 @@
 Media Downloader — dán link là bot gửi nhạc/video.
 
 - Link SoundCloud -> lấy info + file nhạc qua API apisynthesis
-  (repo ontopcommunity/apisynthesis, deploy apisynthesis.vercel.app).
+  (repo ontopcommunity/apisynthesis, deploy apisynthesis-liard.vercel.app).
 - Link TikTok -> lấy info + video không watermark qua API repo Tiktok
-  (repo ontopcommunity/Tiktok, deploy tiktokvippro.vercel.app).
+  (repo ontopcommunity/Tiktok, deploy tiktokvippro-sigma.vercel.app).
 - Link video nền tảng khác (YouTube, Instagram, Facebook, X, ...) ->
   tải video qua API studiointernet (repo ontopcommunity/studiointernet-,
-  deploy superinternetapi.vercel.app, backend gendownload.com) — lấy
+  deploy superinternetapi-tau.vercel.app, backend gendownload.com) — lấy
   link stream chất lượng cao nhất rồi tải về gửi. yt-dlp chỉ còn là
   fallback khi API lỗi.
 - /tiktok {username} -> thông tin tài khoản TikTok.
@@ -64,8 +64,12 @@ Dán link YouTube / Facebook / Instagram / X / ... -> bot gửi video chất lư
 Mọi lệnh đều chạy được với cả 3 đầu / . ! (ví dụ: /tiktok, .tiktok, !tiktok).</blockquote>
 """
 
-APISYNTHESIS_BASE = "https://apisynthesis.vercel.app/api"
-TIKTOK_API_BASE = "https://tiktokvippro.vercel.app/api"
+APISYNTHESIS_BASE = os.getenv(
+    "APISYNTHESIS_API_URL", "https://apisynthesis-liard.vercel.app/api"
+).rstrip("/")
+TIKTOK_API_BASE = os.getenv(
+    "TIKTOK_API_URL", "https://tiktokvippro-sigma.vercel.app/api"
+).rstrip("/")
 
 # Cache nhạc nền của bài TikTok ảnh: post_id -> {"music": url, "title": title}.
 # Nút "🎵 Lấy file âm thanh" dùng lại khi bấm; cache mất khi bot khởi động lại
@@ -73,7 +77,9 @@ TIKTOK_API_BASE = "https://tiktokvippro.vercel.app/api"
 TT_AUDIO_CACHE = {}
 # API tải video đa nền tảng (repo ontopcommunity/studiointernet-,
 # backend gendownload.com). POST /api/extract {url} -> info + formats.
-STUDIOINTERNET_API = "https://superinternetapi.vercel.app/api"
+STUDIOINTERNET_API = os.getenv(
+    "STUDIOINTERNET_API_URL", "https://superinternetapi-tau.vercel.app/api"
+).rstrip("/")
 
 # Telegram Bot API giới hạn file gửi 50MB, để dư 2MB.
 MAX_FILE_SIZE = 48 * 1024 * 1024
